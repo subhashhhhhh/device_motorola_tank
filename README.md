@@ -1,6 +1,6 @@
 # Device Tree for Motorola Edge 50 (`tank` / XT2407-2)
 
-LineageOS 23.2 (Android 16) device configuration for the **Motorola Edge 50** (`tank`, Snapdragon 7 Gen 1 Accelerated Edition / SM7450-AB).
+LineageOS 24.0 (Android 17) device configuration for the **Motorola Edge 50** (`tank`, Snapdragon 7 Gen 1 Accelerated Edition / SM7450-AB).
 
 ## Device Specifications
 
@@ -24,7 +24,7 @@ LineageOS 23.2 (Android 16) device configuration for the **Motorola Edge 50** (`
 - Goodix optical UDFPS fingerprint sensor (with DRM LHBM)
 - Vibration (RichTap), sensors, wired charging
 
-## Local Manifest (`lineage-23.2`)
+## Local Manifest (`lineage-24.0`)
 
 Save as `.repo/local_manifests/tank.xml`:
 
@@ -32,13 +32,13 @@ Save as `.repo/local_manifests/tank.xml`:
 <?xml version="1.0" encoding="UTF-8"?>
 <manifest>
   <!-- Device & Kernel -->
-  <project name="viquitukings/android_device_motorola_tank" path="device/motorola/tank" remote="github" revision="lineage-23.2" />
-  <project name="viquitukings/android_device_motorola_sm7450-common" path="device/motorola/sm7450-common" remote="github" revision="lineage-23.2" />
-  <project name="viquitukings/android_device_motorola_tank-kernel" path="device/motorola/tank-kernel" remote="github" revision="lineage-23.2" />
+  <project name="viquituKings/android_device_motorola_tank" path="device/motorola/tank" remote="github" revision="lineage-24.0" />
+  <project name="viquituKings/android_device_motorola_sm7450-common" path="device/motorola/sm7450-common" remote="github" revision="lineage-24.0" />
+  <project name="viquituKings/android_device_motorola_tank-kernel" path="device/motorola/tank-kernel" remote="github" revision="lineage-24.0" />
 
   <!-- Proprietary Vendor Blobs -->
-  <project name="viquitukings/proprietary_vendor_motorola_tank" path="vendor/motorola/tank" remote="github" revision="lineage-23.2" />
-  <project name="viquitukings/proprietary_vendor_motorola_sm7450-common" path="vendor/motorola/sm7450-common" remote="github" revision="lineage-23.2" />
+  <project name="viquituKings/proprietary_vendor_motorola_tank" path="vendor/motorola/tank" remote="github" revision="lineage-24.0" />
+  <project name="viquituKings/proprietary_vendor_motorola_sm7450-common" path="vendor/motorola/sm7450-common" remote="github" revision="lineage-24.0" />
 </manifest>
 ```
 
@@ -46,11 +46,11 @@ Save as `.repo/local_manifests/tank.xml`:
 
 ```bash
 source build/envsetup.sh
-lunch lineage_tank-bp4a-user
+lunch lineage_tank-cp2a-user
 m bacon
 ```
 
-> **Note:** If you want MindTheGapps 16.0 integrated into the build, place it at `vendor/mindthegapps/mindthegapps.mk` (included automatically via `inherit-product-if-exists`). Otherwise, a clean Vanilla build is produced.
+> **Note:** If you want MindTheGapps 17.0 integrated into the build, place it at `vendor/mindthegapps/mindthegapps.mk` (included automatically via `inherit-product-if-exists`). Otherwise, a clean Vanilla build is produced.
 
 ## Kernel Source (GPLv2)
 Based on Motorola's official SM7450 (`tank`) kernel source (`MotorolaMobilityLLC/kernel-msm`).

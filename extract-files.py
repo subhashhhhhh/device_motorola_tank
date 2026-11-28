@@ -57,6 +57,9 @@ def blob_fixup_graphic_buffer_size(
 
 
 blob_fixups: blob_fixups_user_type = {
+    'vendor/lib64/libmot_chi_desktop_helper.so': blob_fixup().add_needed(
+        'libgui_buffer_shim_vendor.so'
+    ),
     'vendor/lib64/libcamximageformatutils.so': blob_fixup().replace_needed(
         'vendor.qti.hardware.display.config-V2-ndk_platform.so',
         'vendor.qti.hardware.display.config-V2-ndk.so',

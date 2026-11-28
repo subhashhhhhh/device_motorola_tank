@@ -87,6 +87,7 @@ $(call soong_config_set_bool,qti_vibrator,use_effect_stream,true)
 # VINTF
 DEVICE_FRAMEWORK_COMPATIBILITY_MATRIX_FILE += device/motorola/tank/vintf/framework_compatibility_matrix.xml
 DEVICE_MANIFEST_FILE += device/motorola/tank/vintf/manifest.xml
+PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS := false
 
 # Inherit from vendor blobs
 $(call inherit-product, vendor/motorola/tank/tank-vendor.mk)
