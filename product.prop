@@ -1,0 +1,8 @@
+# Moto
+ro.vendor.product.display=motorola edge 50
+
+# Google
+ro.opa.device_model_id=motorola-tank
+
+# Radio
+ro.vendor.radio.imei.sv=48
