@@ -85,6 +85,9 @@ on post-fs-data
     chmod 0664 /mnt/vendor/persist/batt_health/first_usage_date
     chown vendor_pwric vendor_pwric /mnt/vendor/persist/batt_health/manufacturing_date
     chmod 0664 /mnt/vendor/persist/batt_health/manufacturing_date
+    # Start goodix_hal and V2_3 FOD wrapper before system_server to avoid V2_1/V2_3 registration race
+    start goodix_hal
+    start fps_hal.moto_sm7450_fod
 
 on post-fs
     # allow qcrild to r/w wlan_elna_en

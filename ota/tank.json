@@ -1,6 +1,6 @@
 [
   {
-    "datetime": 1796432986,
+    "datetime": 1796510646,
     "type": "unofficial",
     "version": "24.0",
     "files": [
@@ -8,10 +8,10 @@
         "filename": "lineage-24.0-20261205-UNOFFICIAL-tank.zip",
         "os_patch_level": "2026-11-01",
         "os_sdk_level": 37,
-        "ota_property_files": "payload_metadata.bin:4552:117398,payload.bin:4552:1734800516,payload_properties.txt:1734805126:156,apex_info.pb:2044:1448,care_map.pb:3539:966,metadata:69:673,metadata.pb:810:1186",
-        "sha256": "79e0672be576253ced624c406ecd74a10f655f8e284fe9d9004808cd6ec11b3f",
-        "size": 1734808525,
-        "url": "https://github.com/viquituKings/android_device_motorola_tank/releases/download/v24.0-20261205/lineage-24.0-20261205-UNOFFICIAL-tank.zip"
+        "ota_property_files": "payload_metadata.bin:4552:117398,payload.bin:4552:1734800596,payload_properties.txt:1734805206:156,apex_info.pb:2044:1448,care_map.pb:3539:966,metadata:69:673,metadata.pb:810:1186",
+        "sha256": "612029a00bea39394fc57a9286043ea1136c5a6ae3e773ffccbf4793bc390947",
+        "size": 1734808605,
+        "url": "https://github.com/viquituKings/android_device_motorola_tank/releases/download/v24.0-20261205-2/lineage-24.0-20261205-UNOFFICIAL-tank.zip"
       }
     ]
   }
