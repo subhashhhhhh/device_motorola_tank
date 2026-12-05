@@ -30,7 +30,8 @@ PRODUCT_COPY_FILES += \
 PRODUCT_PACKAGES += \
     FrameworksResDevice \
     LineageSystemUIDevice \
-    SystemUIResDevice
+    SystemUIResDevice \
+    UpdaterResDevice
 
 # Audio (sku_diwali from tank stock ROM)
 PRODUCT_COPY_FILES += \
