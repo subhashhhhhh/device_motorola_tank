@@ -1,0 +1,29 @@
+diff --git a/libc/bionic/spawn.cpp b/libc/bionic/spawn.cpp
+index f1b8eb0..335df09 100644
+--- a/libc/bionic/spawn.cpp
++++ b/libc/bionic/spawn.cpp
+@@ -154,7 +154,23 @@ static void ApplyAttrs(short flags, const posix_spawnattr_t* attr) {
+ 
+   if ((flags & POSIX_SPAWN_CLOEXEC_DEFAULT) != 0) {
+     // mark all open fds except stdin/out/err as close-on-exec
+-    if (close_range(3, ~0U, CLOSE_RANGE_CLOEXEC)) _exit(127);
++    if (close_range(3, ~0U, CLOSE_RANGE_CLOEXEC) != 0) {
++      if (errno == EINVAL || errno == ENOSYS) {
++        // Fallback for Linux <= 5.10 kernels without CLOSE_RANGE_CLOEXEC
++        struct rlimit rl;
++        int max_fd = (getrlimit(RLIMIT_NOFILE, &rl) == 0 && rl.rlim_cur < 65536)
++                         ? static_cast<int>(rl.rlim_cur)
++                         : 1024;
++        for (int fd = 3; fd < max_fd; ++fd) {
++          int fd_flags = fcntl(fd, F_GETFD);
++          if (fd_flags != -1) {
++            fcntl(fd, F_SETFD, fd_flags | FD_CLOEXEC);
++          }
++        }
++      } else {
++        _exit(127);
++      }
++    }
+   }
+ }
+ 
