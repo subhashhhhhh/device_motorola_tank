@@ -39,3 +39,4 @@ include vendor/motorola/tank/BoardConfigVendor.mk
 # Dolby (stock tank DAX3)
 BOARD_VENDOR_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/dolby
 DEVICE_FRAMEWORK_COMPATIBILITY_MATRIX_FILE += $(DEVICE_PATH)/dolby/dolby_framework_matrix.xml
+DEVICE_MANIFEST_FILE += $(DEVICE_PATH)/dolby/proprietary/vendor/etc/vintf/vendor.dolby.hardware.dms.xml
