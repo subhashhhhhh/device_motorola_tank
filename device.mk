@@ -98,3 +98,7 @@ PRODUCT_PACKAGES += apns-conf.xml
 
 # Dolby Atmos (stock tank DAX3)
 $(call inherit-product, $(LOCAL_PATH)/dolby/dolby.mk)
+
+# OTA updater (Calyx ships it only in OFFICIAL_BUILD); server URL is set in calyx-tank patches step 9
+PRODUCT_PACKAGES += \
+    CalyxSystemUpdater
