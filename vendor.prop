@@ -20,8 +20,6 @@ persist.vendor.sensors.mot_tap=true
 ro.vendor.sensors.front_light_compensate=false
 ro.vendor.sensors.glance_approach=false
 ro.vendor.sensors.mot_drop=true
-aaudio.mmap_exclusive_policy=2
-aaudio.mmap_policy=2
 
 # Stock tank audio props (Moto audio HAL)
 persist.audio.fluence.speaker=true
