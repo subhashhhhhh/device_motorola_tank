@@ -95,3 +95,6 @@ $(call inherit-product, vendor/motorola/tank/tank-vendor.mk)
 
 # World APN list (LineageOS vendor/apn)
 PRODUCT_PACKAGES += apns-conf.xml
+
+# Dolby Atmos (stock tank DAX3)
+$(call inherit-product, $(LOCAL_PATH)/dolby/dolby.mk)
