@@ -4,12 +4,8 @@ DEVICE_PATH_DOLBY := device/motorola/tank/dolby
 PRODUCT_PACKAGES += \
     MotoDolbyDax3 \
     daxService \
-    MotorolaSettingsProvider \
-    MotoSignatureApp \
     com.motorola.frameworks.core.addon \
-    com.motorola.motosignature \
     moto-checkin \
-    moto-settings \
     moto
 
 PRODUCT_COPY_FILES += \
@@ -20,14 +16,10 @@ PRODUCT_COPY_FILES += \
     $(DEVICE_PATH_DOLBY)/proprietary/vendor/etc/init/vendor.dolby.hardware.dms@2.1-service.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/vendor.dolby.hardware.dms@2.1-service.rc \
     $(DEVICE_PATH_DOLBY)/proprietary/vendor/etc/vintf/vendor.dolby.hardware.dms.xml:$(TARGET_COPY_OUT_VENDOR)/etc/vintf/manifest/vendor.dolby.hardware.dms.xml \
     $(DEVICE_PATH_DOLBY)/proprietary/etc/permissions/com.motorola.frameworks.core.addon.xml:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/permissions/com.motorola.frameworks.core.addon.xml \
-    $(DEVICE_PATH_DOLBY)/proprietary/etc/permissions/com.motorola.motosignature.xml:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/permissions/com.motorola.motosignature.xml \
     $(DEVICE_PATH_DOLBY)/proprietary/etc/permissions/moto-checkin.xml:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/permissions/moto-checkin.xml \
-    $(DEVICE_PATH_DOLBY)/proprietary/etc/permissions/moto-settings.xml:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/permissions/moto-settings.xml \
     $(DEVICE_PATH_DOLBY)/proprietary/etc/permissions/moto.xml:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/permissions/moto.xml \
     $(DEVICE_PATH_DOLBY)/proprietary/etc/sysconfig/config-com.dolby.daxservice.xml:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/sysconfig/config-com.dolby.daxservice.xml \
-    $(DEVICE_PATH_DOLBY)/proprietary/etc/sysconfig/config-com.motorola.android.providers.settings.xml:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/sysconfig/config-com.motorola.android.providers.settings.xml \
     $(DEVICE_PATH_DOLBY)/proprietary/etc/sysconfig/config-com.motorola.dolby.dolbyui.xml:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/sysconfig/config-com.motorola.dolby.dolbyui.xml \
-    $(DEVICE_PATH_DOLBY)/proprietary/etc/sysconfig/config-com.motorola.motosignature.app.xml:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/sysconfig/config-com.motorola.motosignature.app.xml \
     $(DEVICE_PATH_DOLBY)/proprietary/etc/com.motorola.dolby.dolbyui.dax3.features.xml:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/permissions/com.motorola.dolby.dolbyui.dax3.features.xml \
     $(DEVICE_PATH_DOLBY)/proprietary/etc/default-permissions-com.motorola.dolby.dolbyui.xml:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/default-permissions/default-permissions-com.motorola.dolby.dolbyui.xml \
     $(DEVICE_PATH_DOLBY)/proprietary/etc/hiddenapi-whitelist-com.motorola.dolby.dolbyui.xml:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/sysconfig/hiddenapi-whitelist-com.motorola.dolby.dolbyui.xml \
