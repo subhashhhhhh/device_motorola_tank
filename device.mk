@@ -92,3 +92,6 @@ PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS := false
 
 # Inherit from vendor blobs
 $(call inherit-product, vendor/motorola/tank/tank-vendor.mk)
+
+# World APN list (LineageOS vendor/apn)
+PRODUCT_PACKAGES += apns-conf.xml
