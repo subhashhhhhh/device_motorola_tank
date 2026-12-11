@@ -20,22 +20,3 @@ persist.vendor.sensors.mot_tap=true
 ro.vendor.sensors.front_light_compensate=false
 ro.vendor.sensors.glance_approach=false
 ro.vendor.sensors.mot_drop=true
-
-# Stock tank audio props (Moto audio HAL)
-persist.audio.fluence.speaker=true
-persist.audio.fluence.voicecall=true
-persist.audio.fluence.voicecomm=true
-persist.audio.fluence.voicerec=false
-ro.qc.sdk.audio.fluencetype=none
-ro.qc.sdk.audio.ssr=false
-ro.vendor.audio.audio_zoom.channels=2
-ro.vendor.audio.camera_video_ainr.supported=true
-ro.vendor.audio.game_mic.supported=true
-ro.vendor.usb.support_analog_audio=true
-vendor.audio.ainr_in_zoom=true
-vendor.audio.cli_state.supported=false
-vendor.audio.flac.sw.decoder.24bit=true
-vendor.audio.hdr.record.enable=false
-vendor.audio.music_route_to_btsco.btsco_on=true
-vendor.audio.out_device_tag.supported=true
-vendor.audio.volte_band_limit.supported=false

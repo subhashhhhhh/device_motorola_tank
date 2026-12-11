@@ -1,0 +1,17 @@
+# Keep the previous boot's kernel log (ramoops) readable by adb shell / Phone Link.
+# Runs from system_ext, so in the init domain (vendor rc files run as vendor_init).
+on post-fs-data
+    mkdir /data/misc/pstore-last 0750 root shell
+    rm /data/misc/pstore-last/console-ramoops
+    rm /data/misc/pstore-last/dmesg-ramoops
+    rm /data/misc/pstore-last/pmsg-ramoops
+    copy /sys/fs/pstore/console-ramoops-0 /data/misc/pstore-last/console-ramoops
+    copy /sys/fs/pstore/console-ramoops /data/misc/pstore-last/console-ramoops
+    copy /sys/fs/pstore/dmesg-ramoops-0 /data/misc/pstore-last/dmesg-ramoops
+    copy /sys/fs/pstore/pmsg-ramoops-0 /data/misc/pstore-last/pmsg-ramoops
+    chown root shell /data/misc/pstore-last/console-ramoops
+    chown root shell /data/misc/pstore-last/dmesg-ramoops
+    chown root shell /data/misc/pstore-last/pmsg-ramoops
+    chmod 0440 /data/misc/pstore-last/console-ramoops
+    chmod 0440 /data/misc/pstore-last/dmesg-ramoops
+    chmod 0440 /data/misc/pstore-last/pmsg-ramoops

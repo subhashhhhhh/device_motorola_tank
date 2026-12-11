@@ -1,0 +1,2 @@
+allow init pstore_last_file:dir create_dir_perms;
+allow init pstore_last_file:file create_file_perms;

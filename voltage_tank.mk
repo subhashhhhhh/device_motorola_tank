@@ -27,3 +27,7 @@ PRODUCT_BUILD_PROP_OVERRIDES += \
     DeviceProduct="tank_g" \
     BuildDesc="tank_g-user 16 W1UWS36H.76-48-7 6c5ba5-526d3f release-keys" \
     BuildFingerprint="motorola/tank_g/tank:16/W1UWS36H.76-48-7/6c5ba5-526d3f:user/release-keys"
+
+# OTA updater (Voltage only adds it for OFFICIAL builds). Server URL is pointed at our R2 by build.sh.
+PRODUCT_PACKAGES += \
+    Updater

@@ -96,5 +96,6 @@ $(call inherit-product, vendor/motorola/tank/tank-vendor.mk)
 # World APN list (LineageOS vendor/apn)
 PRODUCT_PACKAGES += apns-conf.xml
 
-# Dolby Atmos (stock tank DAX3)
-$(call inherit-product, $(LOCAL_PATH)/dolby/dolby.mk)
+# Previous-boot kernel log copy (pstore)
+PRODUCT_COPY_FILES += \
+    $(LOCAL_PATH)/starkos/init/pstore-last.rc:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/init/pstore-last.rc
