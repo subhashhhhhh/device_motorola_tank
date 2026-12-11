@@ -11,13 +11,11 @@ $(call inherit-product, $(SRC_TARGET_DIR)/product/full_base_telephony.mk)
 # Inherit from tank device
 $(call inherit-product, device/motorola/tank/device.mk)
 
-# Inherit some common Lineage stuff.
-$(call inherit-product, vendor/lineage/config/common_full_phone.mk)
+# Inherit some common Voltage stuff.
+$(call inherit-product, vendor/voltage/config/common_full_phone.mk)
 
-# Integrated MindTheGapps 16.0 (arm64, optional if vendor/mindthegapps is present)
-$(call inherit-product-if-exists, vendor/mindthegapps/mindthegapps.mk)
 
-PRODUCT_NAME := lineage_tank
+PRODUCT_NAME := voltage_tank
 PRODUCT_DEVICE := tank
 PRODUCT_MANUFACTURER := motorola
 PRODUCT_BRAND := motorola

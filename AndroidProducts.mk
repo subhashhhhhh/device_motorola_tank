@@ -4,5 +4,5 @@
 #
 
 PRODUCT_MAKEFILES := \
-    $(LOCAL_DIR)/calyx_tank.mk \
-    $(LOCAL_DIR)/lineage_tank.mk
+    $(LOCAL_DIR)/voltage_tank.mk
+

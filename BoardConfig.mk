@@ -36,8 +36,3 @@ BOARD_AVB_VBMETA_SYSTEM_ROLLBACK_INDEX := $(PLATFORM_SECURITY_PATCH_TIMESTAMP)
 # Inherit from the proprietary version
 include vendor/motorola/tank/BoardConfigVendor.mk
 
-# Dolby (stock tank DAX3)
-BOARD_VENDOR_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/dolby
-SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/system_ext
-DEVICE_FRAMEWORK_COMPATIBILITY_MATRIX_FILE += $(DEVICE_PATH)/dolby/dolby_framework_matrix.xml
-DEVICE_MANIFEST_FILE += $(DEVICE_PATH)/dolby/proprietary/vendor/etc/vintf/vendor.dolby.hardware.dms.xml
