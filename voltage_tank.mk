@@ -27,7 +27,7 @@ PRODUCT_GMS_CLIENTID_BASE := android-motorola
 # STARK_FINGERPRINT=stark/tank/tank:17/<BUILD_ID>/<job>:user/release-keys
 ifneq ($(STARK_FINGERPRINT),)
 PRODUCT_BUILD_PROP_OVERRIDES += \
-    DeviceProduct="tank" \
+    DeviceProduct="$(or $(STARK_PRODUCT),tank)" \
     BuildDesc="$(STARK_DESC)" \
     BuildFingerprint="$(STARK_FINGERPRINT)"
 endif
