@@ -39,6 +39,14 @@ def guard(marker, inner):
 
 FB = 'frameworks/base'
 M = '/* StarkOS: spoofing removed */'
+KEEP_HOOKS = os.environ.get('SPOOF_HOOKS') == 'keep'  # diagnostic (Dec 12 vold/GMS freeze bisect)
+_real_edit = edit
+if KEEP_HOOKS:
+    def edit(path, fn, label):  # noqa: F811 - skip section 1 only
+        if path.startswith(FB):
+            done.append(f'- {label} (SKIPPED: SPOOF_HOOKS=keep)')
+            return
+        _real_edit(path, fn, label)
 
 # 1a. App startup hooks (GameProps + Play Integrity + Photos) in ActivityThread.handleBindApplication
 edit(f'{FB}/core/java/android/app/ActivityThread.java', guard(M, sub_once(
@@ -65,6 +73,7 @@ edit(f'{FB}/keystore/java/android/security/keystore2/AndroidKeyStoreKeyPairGener
     'KeyPairGeneratorSpi TrickyStore keygen hack')
 
 # 2. About screen
+edit = _real_edit
 S = 'packages/apps/Settings'
 edit(f'{S}/src/com/android/settings/deviceinfo/firmwareversion/FirmwareVersionScreen.kt',
      guard('// StarkOS: no Build status', sub_once(r'\n(\s*)\+VoltageMaintainerPreference\(\)\n',
