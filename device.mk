@@ -98,7 +98,14 @@ PRODUCT_PACKAGES += apns-conf.xml
 
 # Previous-boot kernel log copy (pstore)
 PRODUCT_COPY_FILES += \
-    $(LOCAL_PATH)/starkos/init/pstore-last.rc:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/init/pstore-last.rc
+    $(LOCAL_PATH)/starkos/init/pstore-last.rc:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/init/pstore-last.rc \
+    $(LOCAL_PATH)/starkos/init/starkos-hardening.rc:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/init/starkos-hardening.rc
+
+# Vanadium browser + system WebView + config (GrapheneOS-signed, store-updatable). Replaces Jellyfish.
+PRODUCT_PACKAGES += \
+    VanadiumBrowser \
+    VanadiumWebView \
+    VanadiumConfig
 
 # Bigger log buffers (debugging: 256K lost the Dec 12 vold hang)
 # persist.logd.size from build.prop is ignored at logd start; ro.logd.size is read at boot

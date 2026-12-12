@@ -1,0 +1,29 @@
+// Vanadium (GrapheneOS Chromium) as preinstalled apps, kept with GrapheneOS's signature so the
+// GrapheneOS app store can update them. APKs are fetched and hash-checked by /work/build.sh
+// (pinned to apps.grapheneos.org metadata). Not committed: too big for git.
+android_app_import {
+    name: "VanadiumBrowser",
+    apk: "app.vanadium.browser.apk",
+    presigned: true,
+    preprocessed: true,
+    product_specific: true,
+    dex_preopt: { enabled: false },
+}
+
+android_app_import {
+    name: "VanadiumWebView",
+    apk: "app.vanadium.webview.apk",
+    presigned: true,
+    preprocessed: true,
+    product_specific: true,
+    dex_preopt: { enabled: false },
+}
+
+android_app_import {
+    name: "VanadiumConfig",
+    apk: "app.vanadium.config.apk",
+    presigned: true,
+    preprocessed: true,
+    product_specific: true,
+    dex_preopt: { enabled: false },
+}

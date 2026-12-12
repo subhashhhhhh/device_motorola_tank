@@ -1,0 +1,9 @@
+# StarkOS kernel sysctl hardening (ABI-safe, no kernel config change).
+# Not touched on purpose: unprivileged_bpf_disabled (Android's bpfloader needs 0; SELinux gates bpf),
+# perf_event_paranoid (Android 16+ sets -1 by design; SELinux gates perf_event_open),
+# vm.unprivileged_userfaultfd (ART's GC uses userfaultfd).
+on early-init
+    # Constant blinding for JIT-compiled BPF programs (JIT spraying)
+    write /proc/sys/net/core/bpf_jit_harden 2
+    # Don't auto-load TTY line disciplines (old exploit vector)
+    write /proc/sys/dev/tty/ldisc_autoload 0
