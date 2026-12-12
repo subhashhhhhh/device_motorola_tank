@@ -101,4 +101,5 @@ PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/starkos/init/pstore-last.rc:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/init/pstore-last.rc
 
 # Bigger log buffers (debugging: 256K lost the Dec 12 vold hang)
-PRODUCT_PRODUCT_PROPERTIES += persist.logd.size=16M
+# persist.logd.size from build.prop is ignored at logd start; ro.logd.size is read at boot
+PRODUCT_PRODUCT_PROPERTIES += ro.logd.size=16M
