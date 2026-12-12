@@ -1,0 +1,73 @@
+From c3e78869841bbf8826770efcdecfee6441aa14ba Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Fri, 15 Nov 2024 19:27:25 +0200
+Subject: [PATCH 09/17] add libc_globals flag for disabling hardened_malloc
+
+(cherry picked from commit 737a3a45570ceb8610070bc45394d7abecd925c1)
+---
+ libc/bionic/libc_init_dynamic.cpp | 2 ++
+ libc/bionic/malloc_common.cpp     | 6 +++++-
+ libc/private/bionic_globals.h     | 3 +++
+ 3 files changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/libc/bionic/libc_init_dynamic.cpp b/libc/bionic/libc_init_dynamic.cpp
+index 8ba1f64a4..8cfd1ae3a 100644
+--- a/libc/bionic/libc_init_dynamic.cpp
++++ b/libc/bionic/libc_init_dynamic.cpp
+@@ -86,6 +86,7 @@ static void init_prog_id(libc_globals* globals) {
+   exe_path[readlink_res] = '\0';
+ 
+   int prog_id = 0;
++  int flags = 0;
+ 
+ #define IS(prog) (!strcmp(exe_path, prog))
+ 
+@@ -99,6 +100,7 @@ static void init_prog_id(libc_globals* globals) {
+ #undef IS
+ 
+   // libc_globals struct is write-protected
++  globals->flags = flags;
+   globals->prog_id = prog_id;
+ }
+ 
+diff --git a/libc/bionic/malloc_common.cpp b/libc/bionic/malloc_common.cpp
+index db2a7c380..7a6d5cd55 100644
+--- a/libc/bionic/malloc_common.cpp
++++ b/libc/bionic/malloc_common.cpp
+@@ -401,7 +401,11 @@ void InitNativeAllocatorDispatch(libc_globals* globals) {
+         hardened_impl = false;
+         break;
+       default:
+-        hardened_impl = getenv("DISABLE_HARDENED_MALLOC") == nullptr;
++        if (globals->flags & GLOBAL_FLAG_DISABLE_HARDENED_MALLOC) {
++            hardened_impl = false;
++        } else {
++            hardened_impl = getenv("DISABLE_HARDENED_MALLOC") == nullptr;
++        }
+   }
+ 
+   const MallocDispatch* table = hardened_impl ?
+diff --git a/libc/private/bionic_globals.h b/libc/private/bionic_globals.h
+index 73ca379bb..b5c1db2c3 100644
+--- a/libc/private/bionic_globals.h
++++ b/libc/private/bionic_globals.h
+@@ -43,6 +43,8 @@
+ #include "private/bionic_malloc_dispatch.h"
+ #include "private/bionic_vdso.h"
+ 
++#define GLOBAL_FLAG_DISABLE_HARDENED_MALLOC 1
++
+ struct libc_globals {
+   vdso_entry vdso[VDSO_END];
+   long setjmp_cookie;
+@@ -65,6 +67,7 @@ struct libc_globals {
+   _Atomic(const MallocDispatch*) default_dispatch_table;
+   MallocDispatch malloc_dispatch_table;
+   int prog_id;
++  int flags;
+ };
+ 
+ struct memtag_dynamic_entries_t {
+-- 
+2.43.0
+

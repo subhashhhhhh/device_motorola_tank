@@ -1,0 +1,57 @@
+From b8075d53ffc9a8b89dc13896e2d855ae778f07b8 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Tue, 2 May 2023 16:47:49 +0300
+Subject: [PATCH 07/17] disable hardened_malloc for Pixel camera provider
+ service
+
+(cherry picked from commit a0e91d5d9082acdf821e554d676d43ef4e38aff5)
+---
+ libc/bionic/libc_init_dynamic.cpp | 3 +++
+ libc/bionic/malloc_common.cpp     | 3 +++
+ libc/include/stdlib.h             | 2 ++
+ 3 files changed, 8 insertions(+)
+
+diff --git a/libc/bionic/libc_init_dynamic.cpp b/libc/bionic/libc_init_dynamic.cpp
+index c3092864c..8e3803329 100644
+--- a/libc/bionic/libc_init_dynamic.cpp
++++ b/libc/bionic/libc_init_dynamic.cpp
+@@ -89,6 +89,9 @@ static void init_prog_id(libc_globals* globals) {
+ 
+ #define IS(prog) (!strcmp(exe_path, prog))
+ 
++  if (IS("/apex/com.google.pixel.camera.hal/bin/hw/android.hardware.camera.provider@2.7-service-google")) {
++    prog_id = PROG_PIXEL_CAMERA_PROVIDER_SERVICE;
++  }
+ #undef IS
+ 
+   // libc_globals struct is write-protected
+diff --git a/libc/bionic/malloc_common.cpp b/libc/bionic/malloc_common.cpp
+index 08aef5fbe..5e2ffa023 100644
+--- a/libc/bionic/malloc_common.cpp
++++ b/libc/bionic/malloc_common.cpp
+@@ -396,6 +396,9 @@ static const MallocDispatch* native_allocator_dispatch;
+ void InitNativeAllocatorDispatch(libc_globals* globals) {
+   bool hardened_impl = true;
+   switch (get_prog_id()) {
++      case PROG_PIXEL_CAMERA_PROVIDER_SERVICE:
++        hardened_impl = false;
++        break;
+       default:
+         hardened_impl = getenv("DISABLE_HARDENED_MALLOC") == nullptr;
+   }
+diff --git a/libc/include/stdlib.h b/libc/include/stdlib.h
+index 05381ed6a..8ccdf3210 100644
+--- a/libc/include/stdlib.h
++++ b/libc/include/stdlib.h
+@@ -530,6 +530,8 @@ long double strtold_l(const char* _Nonnull __s, char* _Nullable * _Nullable __en
+ int get_prog_id();
+ #define is_prog(id) (get_prog_id() == id)
+ 
++#define PROG_PIXEL_CAMERA_PROVIDER_SERVICE 1
++
+ __END_DECLS
+ 
+ #endif /* _STDLIB_H */
+-- 
+2.43.0
+

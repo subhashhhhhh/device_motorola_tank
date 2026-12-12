@@ -1,0 +1,29 @@
+From b4c75713ea4a694b0d2a513153b967c3115edeeb Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Fri, 15 Nov 2024 19:29:03 +0200
+Subject: [PATCH 10/17] [temporary] disable hardened_malloc for vendor audio
+ service
+
+(cherry picked from commit a1ccbbbaa0a44f785dfef0bc61ea05fc3f37eb45)
+---
+ libc/bionic/libc_init_dynamic.cpp | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/libc/bionic/libc_init_dynamic.cpp b/libc/bionic/libc_init_dynamic.cpp
+index 8cfd1ae3a..e8b8a080f 100644
+--- a/libc/bionic/libc_init_dynamic.cpp
++++ b/libc/bionic/libc_init_dynamic.cpp
+@@ -96,6 +96,10 @@ static void init_prog_id(libc_globals* globals) {
+   else if (IS("/system/bin/surfaceflinger")) {
+     prog_id = PROG_SURFACEFLINGER;
+   }
++  else if (IS("/vendor/bin/hw/android.hardware.audio.service")) {
++    // needed for Pixel Tablet as of Android 15, see https://github.com/GrapheneOS/os-issue-tracker/issues/4306
++    flags = GLOBAL_FLAG_DISABLE_HARDENED_MALLOC;
++  }
+ 
+ #undef IS
+ 
+-- 
+2.43.0
+

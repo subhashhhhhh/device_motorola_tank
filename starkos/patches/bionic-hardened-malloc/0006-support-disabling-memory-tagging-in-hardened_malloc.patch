@@ -1,0 +1,65 @@
+From 8e0c3852b88751f9ec269713f58c3c13e7ffb3cb Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Mon, 23 Oct 2023 20:40:33 +0300
+Subject: [PATCH 06/17] support disabling memory tagging in hardened_malloc
+
+(cherry picked from commit 404e05a2f15f4757c36a211e781acfe9a6e75668)
+---
+ libc/bionic/heap_tagging.cpp | 16 ++++++++++++++--
+ 1 file changed, 14 insertions(+), 2 deletions(-)
+
+diff --git a/libc/bionic/heap_tagging.cpp b/libc/bionic/heap_tagging.cpp
+index c7319708c..bc4234f10 100644
+--- a/libc/bionic/heap_tagging.cpp
++++ b/libc/bionic/heap_tagging.cpp
+@@ -36,6 +36,8 @@
+ #include <sys/auxv.h>
+ #include <sys/prctl.h>
+ 
++extern "C" void h_malloc_disable_memory_tagging();
++
+ extern "C" void scudo_malloc_disable_memory_tagging();
+ extern "C" void scudo_malloc_set_track_allocation_stacks(int);
+ 
+@@ -73,19 +75,26 @@ void SetDefaultHeapTaggingLevel() {
+     };
+   });
+ 
+-#if defined(USE_SCUDO) && !__has_feature(hwaddress_sanitizer)
++
+   switch (heap_tagging_level) {
+     case M_HEAP_TAGGING_LEVEL_TBI:
+     case M_HEAP_TAGGING_LEVEL_NONE:
++#if defined(USE_SCUDO)
+       scudo_malloc_disable_memory_tagging();
++#endif
++#if defined(USE_H_MALLOC)
++      h_malloc_disable_memory_tagging();
++#endif
+       break;
+     case M_HEAP_TAGGING_LEVEL_SYNC:
++#if defined(USE_SCUDO)
+       scudo_malloc_set_track_allocation_stacks(1);
++#endif
+       break;
+     default:
+       break;
+   }
+-#endif  // USE_SCUDO
++
+ #endif  // aarch64
+ }
+ 
+@@ -134,6 +143,9 @@ bool SetHeapTaggingLevel(HeapTaggingLevel tag_level) {
+       }
+ #if defined(USE_SCUDO) && !__has_feature(hwaddress_sanitizer)
+       scudo_malloc_disable_memory_tagging();
++#endif
++#if defined(USE_H_MALLOC)
++      h_malloc_disable_memory_tagging();
+ #endif
+       break;
+     case M_HEAP_TAGGING_LEVEL_TBI:
+-- 
+2.43.0
+

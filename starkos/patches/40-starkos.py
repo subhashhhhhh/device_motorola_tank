@@ -121,4 +121,11 @@ for xml in glob.glob(f'{P}/res/values*/powerhub_strings.xml'):
         open(xml, 'w').write(n)
 done.append('+ Powerhub strings')
 
+# 5. logd: AOSP ignores every log size property except on debuggable automotive/desktop (b/196856709).
+#    Honor them on StarkOS so Developer options "Logger buffer size" and ro.logd.size work.
+edit('system/logging/logd/LogSize.cpp', guard('StarkOS: honor', sub_once(
+    r'(size_t GetBufferSizeFromProperties\(log_id_t log_id\) \{\n)',
+    r'\1    if (auto size = GetBufferSizePropertyOverride(log_id)) return *size;  // StarkOS: honor size props\n')),
+    'logd: honor log size properties')
+
 print('\n'.join(done))

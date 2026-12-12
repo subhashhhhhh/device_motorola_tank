@@ -1,0 +1,30 @@
+From 1e79415594d07b1ba72f678fa4f021d0d15955db Mon Sep 17 00:00:00 2001
+From: rdevshp <rdevshp@gmail.com>
+Date: Tue, 12 May 2026 12:36:42 +0000
+Subject: [PATCH 15/17] fix pointer aliasing in malloc dispatch tables in
+ InitNativeAllocatorDispatch
+
+(cherry picked from commit fcec60db34116111bbfe9600c4810cf42458d445)
+---
+ libc/bionic/malloc_common.cpp | 5 ++---
+ 1 file changed, 2 insertions(+), 3 deletions(-)
+
+diff --git a/libc/bionic/malloc_common.cpp b/libc/bionic/malloc_common.cpp
+index 4c12f5cc3..8ce7dc29c 100644
+--- a/libc/bionic/malloc_common.cpp
++++ b/libc/bionic/malloc_common.cpp
+@@ -455,9 +455,8 @@ void InitNativeAllocatorDispatch(libc_globals* globals) {
+ 
+   if (!hardened_impl) {
+     async_safe_format_log(ANDROID_LOG_INFO, "malloc_common", "using scudo instead of hardened_malloc");
+-    globals->malloc_dispatch_table = __scudo_malloc_dispatch;
+-    globals->current_dispatch_table = &globals->malloc_dispatch_table;
+-    globals->default_dispatch_table = &globals->malloc_dispatch_table;
++    globals->current_dispatch_table = &__scudo_malloc_dispatch;
++    globals->default_dispatch_table = &__scudo_malloc_dispatch;
+   }
+ 
+   native_allocator_dispatch = table;
+-- 
+2.43.0
+

@@ -1,0 +1,72 @@
+From cf2e0d0530767d2de2fae978ab88e0d1188cf936 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Sun, 19 Jul 2026 15:57:13 +0000
+Subject: [PATCH 16/17] don't rely on ro.debuggable in is_debuggable_build()
+
+Many SELinux domains aren't allowed to read ro.debuggable.
+
+(cherry picked from commit d6058f3ba47ad0450d3bdbee96707142d49244e5)
+---
+ libc/Android.bp                   | 13 +++++++++++++
+ libc/bionic/libc_init_dynamic.cpp |  7 +++++--
+ 2 files changed, 18 insertions(+), 2 deletions(-)
+
+diff --git a/libc/Android.bp b/libc/Android.bp
+index 5ad95e5ed..3f3d01fa1 100644
+--- a/libc/Android.bp
++++ b/libc/Android.bp
+@@ -305,6 +305,11 @@ cc_library_static {
+         "bionic/libc_init_static.cpp",
+         ":elf_note_sources",
+     ],
++    product_variables: {
++        debuggable: {
++            cflags: ["-DIS_DEBUGGABLE_BUILD"],
++        },
++    },
+     cflags: [
+         "-fno-stack-protector",
+ 
+@@ -318,6 +323,11 @@ cc_library_static {
+     name: "libc_init_dynamic",
+     defaults: ["libc_defaults"],
+     srcs: ["bionic/libc_init_dynamic.cpp"],
++    product_variables: {
++        debuggable: {
++            cflags: ["-DIS_DEBUGGABLE_BUILD"],
++        },
++    },
+     cflags: ["-fno-stack-protector"],
+ }
+ 
+@@ -1640,6 +1650,9 @@ cc_defaults {
+         platform_sdk_version: {
+             asflags: ["-DPLATFORM_SDK_VERSION=%d"],
+         },
++        debuggable: {
++            cflags: ["-DIS_DEBUGGABLE_BUILD"],
++        },
+     },
+     static: {
+         srcs: [":libc_sources_static"],
+diff --git a/libc/bionic/libc_init_dynamic.cpp b/libc/bionic/libc_init_dynamic.cpp
+index 0289ae80e..73f7b288a 100644
+--- a/libc/bionic/libc_init_dynamic.cpp
++++ b/libc/bionic/libc_init_dynamic.cpp
+@@ -61,8 +61,11 @@ static bool starts_with(const char* s, const char* prefix) {
+ }
+ 
+ static bool is_debuggable_build() {
+-  char pv[8];
+-  return get_property_value("ro.debuggable", pv, sizeof(pv)) && strcmp(pv, "1") == 0;
++#ifdef IS_DEBUGGABLE_BUILD
++    return true;
++#else
++    return false;
++#endif
+ }
+ 
+ extern "C" const char* __gnu_basename(const char* path);
+-- 
+2.43.0
+

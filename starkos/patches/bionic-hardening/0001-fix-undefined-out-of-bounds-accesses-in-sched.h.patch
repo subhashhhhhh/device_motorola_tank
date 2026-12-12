@@ -1,0 +1,30 @@
+From ff9b785470ed31b54b07c0e84fc4489dec585596 Mon Sep 17 00:00:00 2001
+From: Daniel Micay <danielmicay@gmail.com>
+Date: Mon, 19 Sep 2016 07:57:43 -0400
+Subject: [PATCH 01/16] fix undefined out-of-bounds accesses in sched.h
+
+Signed-off-by: anupritaisno1 <www.anuprita804@gmail.com>
+(cherry picked from commit 605cf469eb798b8651b798214cac55b0151eae58)
+---
+ libc/include/sched.h | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/libc/include/sched.h b/libc/include/sched.h
+index 8f2b1aceb..61e2fa9c2 100644
+--- a/libc/include/sched.h
++++ b/libc/include/sched.h
+@@ -251,7 +251,10 @@ int sched_getcpu(void);
+  * statically-sized CPU set. See `CPU_ALLOC` for dynamically-sized CPU sets.
+  */
+ typedef struct {
+-  __CPU_BITTYPE  __bits[ CPU_SETSIZE / __CPU_BITS ];
++  union {
++    __CPU_BITTYPE  __bits_minimum[ CPU_SETSIZE / __CPU_BITS ];
++    __CPU_BITTYPE  __bits[0];
++  };
+ } cpu_set_t;
+ #endif
+ 
+-- 
+2.43.0
+

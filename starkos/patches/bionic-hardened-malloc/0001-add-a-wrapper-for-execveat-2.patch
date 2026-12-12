@@ -1,0 +1,66 @@
+From 74bdeb8c9a7415c5b304be0c716c9a3a1ad69872 Mon Sep 17 00:00:00 2001
+From: Dmitry Muhomor <muhomor.dmitry@gmail.com>
+Date: Sun, 14 Aug 2022 14:57:59 +0300
+Subject: [PATCH 01/17] add a wrapper for execveat(2)
+
+(cherry picked from commit 2e81ae30e74fc1bac1269172faaab90424187f71)
+---
+ libc/SYSCALLS.TXT     | 1 +
+ libc/bionic/exec.cpp  | 6 ++++++
+ libc/include/unistd.h | 1 +
+ libc/libc.map.txt     | 1 +
+ 4 files changed, 9 insertions(+)
+
+diff --git a/libc/SYSCALLS.TXT b/libc/SYSCALLS.TXT
+index 78078baa2..a8a7a2d86 100644
+--- a/libc/SYSCALLS.TXT
++++ b/libc/SYSCALLS.TXT
+@@ -73,6 +73,7 @@ tgkill(pid_t tgid, pid_t tid, int sig) all
+ 
+ __brk:brk(void*) all
+ execve(const char*, char* const*, char* const*)  all
++__execveat:execveat(int, const char*, char* const*, char* const*, int)  all
+ __ptrace:ptrace(int request, int pid, void* addr, void* data) all
+ 
+ # <sys/resource.h>
+diff --git a/libc/bionic/exec.cpp b/libc/bionic/exec.cpp
+index 56544d039..e76047da8 100644
+--- a/libc/bionic/exec.cpp
++++ b/libc/bionic/exec.cpp
+@@ -181,3 +181,9 @@ int fexecve(int fd, char* const* argv, char* const* envp) {
+   if (errno == ENOENT) errno = EBADF;
+   return -1;
+ }
++
++extern "C" int __execveat(int dirfd, const char* pathname, char* const* argv, char* const* envp, int flags);
++
++int execveat(int dirfd, const char* pathname, char* const* argv, char* const* envp, int flags) {
++  return __execveat(dirfd, pathname, argv, envp, flags);
++}
+diff --git a/libc/include/unistd.h b/libc/include/unistd.h
+index 260019c3a..b892684ad 100644
+--- a/libc/include/unistd.h
++++ b/libc/include/unistd.h
+@@ -159,6 +159,7 @@ int execv(const char* _Nonnull __path, char* _Nullable const* _Nullable __argv);
+ int execvp(const char* _Nonnull __file, char* _Nullable const* _Nullable __argv);
+ int execvpe(const char* _Nonnull __file, char* _Nullable const* _Nullable __argv, char* _Nullable const* _Nullable __envp);
+ int execve(const char* _Nonnull __file, char* _Nullable const* _Nullable __argv, char* _Nullable const* _Nullable __envp);
++int execveat(int dirfd, const char* _Nonnull __file, char* _Nullable const* _Nullable __argv, char* _Nullable const* _Nullable __envp, int flags);
+ int execl(const char* _Nonnull __path, const char* _Nullable __arg0, ...) __attribute__((__sentinel__));
+ int execlp(const char* _Nonnull __file, const char* _Nullable __arg0, ...) __attribute__((__sentinel__));
+ int execle(const char* _Nonnull __path, const char* _Nullable __arg0, ... /*,  char* const* __envp */)
+diff --git a/libc/libc.map.txt b/libc/libc.map.txt
+index b0633eb32..09c3fd281 100644
+--- a/libc/libc.map.txt
++++ b/libc/libc.map.txt
+@@ -330,6 +330,7 @@ LIBC {
+     execlp;
+     execv;
+     execve;
++    execveat;
+     execvp;
+     execvpe;
+     exit;
+-- 
+2.43.0
+
