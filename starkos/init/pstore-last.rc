@@ -1,17 +1,61 @@
 # Keep the previous boot's kernel log (ramoops) readable by adb shell / Phone Link.
 # Runs from system_ext, so in the init domain (vendor rc files run as vendor_init).
+# v12: also record the ramoops driver settings, so an empty pstore can be told apart from a missing driver.
+# Kernel log of the CURRENT boot: ro.logd.kernel=true, read with `logcat -b kernel -d`.
 on post-fs-data
     mkdir /data/misc/pstore-last 0750 root shell
+    mkdir /data/misc/pstore-last/ramoops-params 0750 root shell
     rm /data/misc/pstore-last/console-ramoops
     rm /data/misc/pstore-last/dmesg-ramoops
+    rm /data/misc/pstore-last/dmesg-ramoops-1
     rm /data/misc/pstore-last/pmsg-ramoops
+    rm /data/misc/pstore-last/ftrace-ramoops
     copy /sys/fs/pstore/console-ramoops-0 /data/misc/pstore-last/console-ramoops
     copy /sys/fs/pstore/console-ramoops /data/misc/pstore-last/console-ramoops
     copy /sys/fs/pstore/dmesg-ramoops-0 /data/misc/pstore-last/dmesg-ramoops
+    copy /sys/fs/pstore/dmesg-ramoops-1 /data/misc/pstore-last/dmesg-ramoops-1
     copy /sys/fs/pstore/pmsg-ramoops-0 /data/misc/pstore-last/pmsg-ramoops
+    copy /sys/fs/pstore/ftrace-ramoops-0 /data/misc/pstore-last/ftrace-ramoops
+    copy /sys/module/ramoops/parameters/mem_address /data/misc/pstore-last/ramoops-params/mem_address
+    copy /sys/module/ramoops/parameters/mem_size /data/misc/pstore-last/ramoops-params/mem_size
+    copy /sys/module/ramoops/parameters/mem_type /data/misc/pstore-last/ramoops-params/mem_type
+    copy /sys/module/ramoops/parameters/record_size /data/misc/pstore-last/ramoops-params/record_size
+    copy /sys/module/ramoops/parameters/console_size /data/misc/pstore-last/ramoops-params/console_size
+    copy /sys/module/ramoops/parameters/pmsg_size /data/misc/pstore-last/ramoops-params/pmsg_size
+    copy /sys/module/ramoops/parameters/ftrace_size /data/misc/pstore-last/ramoops-params/ftrace_size
+    copy /sys/module/ramoops/parameters/ecc /data/misc/pstore-last/ramoops-params/ecc
+    copy /sys/module/ramoops/parameters/dump_oops /data/misc/pstore-last/ramoops-params/dump_oops
+    copy /sys/module/ramoops/parameters/max_reason /data/misc/pstore-last/ramoops-params/max_reason
+    copy /sys/module/pstore/parameters/backend /data/misc/pstore-last/ramoops-params/pstore_backend
     chown root shell /data/misc/pstore-last/console-ramoops
     chown root shell /data/misc/pstore-last/dmesg-ramoops
+    chown root shell /data/misc/pstore-last/dmesg-ramoops-1
     chown root shell /data/misc/pstore-last/pmsg-ramoops
+    chown root shell /data/misc/pstore-last/ftrace-ramoops
     chmod 0440 /data/misc/pstore-last/console-ramoops
     chmod 0440 /data/misc/pstore-last/dmesg-ramoops
+    chmod 0440 /data/misc/pstore-last/dmesg-ramoops-1
     chmod 0440 /data/misc/pstore-last/pmsg-ramoops
+    chmod 0440 /data/misc/pstore-last/ftrace-ramoops
+    chown root shell /data/misc/pstore-last/ramoops-params/mem_address
+    chown root shell /data/misc/pstore-last/ramoops-params/mem_size
+    chown root shell /data/misc/pstore-last/ramoops-params/mem_type
+    chown root shell /data/misc/pstore-last/ramoops-params/record_size
+    chown root shell /data/misc/pstore-last/ramoops-params/console_size
+    chown root shell /data/misc/pstore-last/ramoops-params/pmsg_size
+    chown root shell /data/misc/pstore-last/ramoops-params/ftrace_size
+    chown root shell /data/misc/pstore-last/ramoops-params/ecc
+    chown root shell /data/misc/pstore-last/ramoops-params/dump_oops
+    chown root shell /data/misc/pstore-last/ramoops-params/max_reason
+    chown root shell /data/misc/pstore-last/ramoops-params/pstore_backend
+    chmod 0440 /data/misc/pstore-last/ramoops-params/mem_address
+    chmod 0440 /data/misc/pstore-last/ramoops-params/mem_size
+    chmod 0440 /data/misc/pstore-last/ramoops-params/mem_type
+    chmod 0440 /data/misc/pstore-last/ramoops-params/record_size
+    chmod 0440 /data/misc/pstore-last/ramoops-params/console_size
+    chmod 0440 /data/misc/pstore-last/ramoops-params/pmsg_size
+    chmod 0440 /data/misc/pstore-last/ramoops-params/ftrace_size
+    chmod 0440 /data/misc/pstore-last/ramoops-params/ecc
+    chmod 0440 /data/misc/pstore-last/ramoops-params/dump_oops
+    chmod 0440 /data/misc/pstore-last/ramoops-params/max_reason
+    chmod 0440 /data/misc/pstore-last/ramoops-params/pstore_backend

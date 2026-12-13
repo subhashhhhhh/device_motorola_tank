@@ -110,3 +110,5 @@ PRODUCT_PACKAGES += \
 # Bigger log buffers (debugging: 256K lost the Dec 12 vold hang)
 # persist.logd.size from build.prop is ignored at logd start; ro.logd.size is read at boot
 PRODUCT_PRODUCT_PROPERTIES += ro.logd.size=16M
+# v12: mirror the kernel log into logd (logcat -b kernel), readable by shell. Default is off on user builds.
+PRODUCT_PRODUCT_PROPERTIES += ro.logd.kernel=true
