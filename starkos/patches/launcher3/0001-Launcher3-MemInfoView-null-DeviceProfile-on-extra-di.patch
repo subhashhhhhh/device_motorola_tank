@@ -1,0 +1,38 @@
+From 8f3f0e3064458b426b204becdbab586e7864e75c Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Mon, 14 Dec 2026 14:40:18 +0000
+Subject: [PATCH] Launcher3: MemInfoView null DeviceProfile on extra displays
+
+Opening a desktop on a second display (scrcpy virtual display) crashed Voltage Home in a loop:
+setInsets() -> updateVerticalMargin() ran before setDp(), mDp was null.
+Skip until the DeviceProfile is set, and apply the margin when it arrives.
+---
+ quickstep/src/com/android/quickstep/views/MemInfoView.java | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/quickstep/src/com/android/quickstep/views/MemInfoView.java b/quickstep/src/com/android/quickstep/views/MemInfoView.java
+index 69e632e..e158dc7 100644
+--- a/quickstep/src/com/android/quickstep/views/MemInfoView.java
++++ b/quickstep/src/com/android/quickstep/views/MemInfoView.java
+@@ -147,6 +147,9 @@ public class MemInfoView extends TextView implements Insettable {
+ 
+     public void setDp(DeviceProfile dp) {
+         mDp = dp;
++        if (getLayoutParams() != null) {
++            updateVerticalMargin(DisplayController.getNavigationMode(getContext()));
++        }
+     }
+ 
+     public void setAlpha(int alphaType, float alpha) {
+@@ -159,6 +162,8 @@ public class MemInfoView extends TextView implements Insettable {
+ 
+     public void updateVerticalMargin(NavigationMode mode) {
+         LayoutParams lp = (LayoutParams) getLayoutParams();
++        // StarkOS: on extra displays (desktop) insets arrive before setDp(); was an NPE crash loop.
++        if (mDp == null || lp == null) return;
+         int bottomMargin = mDp.getOverviewActionsClaimedSpaceBelow();
+ 
+         lp.setMargins(lp.leftMargin, lp.topMargin, lp.rightMargin, bottomMargin);
+-- 
+2.43.0
+
