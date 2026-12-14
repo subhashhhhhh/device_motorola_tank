@@ -1,0 +1,804 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Mon, 14 Dec 2026 16:21:21 +0000
+Subject: [PATCH] StarkOS EP: per-app dynamic code loading restrictions
+ (memory, storage, WebView)
+
+Ported from GrapheneOS platform_frameworks_base 873bb19fde70 (support for per-app
+dynamic code loading restrictions), without the SELinux per-process flags
+(grapheneos_flags needs a GrapheneOS kernel): enforcement is the ART DexFile and
+InMemoryDexFile checks plus Environment.is{Memory,Storage,WebView}DclRestricted()
+which Vanadium reads to start WebView child processes in JITless mode.
+---
+ .../java/android/app/ActivityThreadHooks.java |   3 +
+ core/java/android/app/AppBindArgs.java        |   1 +
+ core/java/android/app/IActivityManager.aidl   |   3 +
+ core/java/android/ext/dcl/DynCodeLoading.java | 165 ++++++++++++++++++
+ .../android/ext/settings/ExtSettings.java     |  12 ++
+ .../app/AswRestrictMemoryDynCodeLoading.java  |  66 +++++++
+ .../app/AswRestrictStorageDynCodeLoading.java |  87 +++++++++
+ .../app/AswRestrictWebViewDynCodeLoading.java |  56 ++++++
+ core/java/android/os/Environment.java         |  22 +++
+ core/java/android/provider/Settings.java      |  12 ++
+ core/res/res/values/config_ext.xml            |  29 +++
+ core/res/res/values/public-ext.xml            |  16 ++
+ core/res/res/values/string_ext.xml            |   6 +
+ .../server/am/ActivityManagerService.java     |  16 ++
+ .../server/ext/DynCodeLoadingUtils.java       |  98 +++++++++++
+ .../server/ext/PackageManagerHooks.java       |   3 +
+ 16 files changed, 595 insertions(+)
+ create mode 100644 core/java/android/ext/dcl/DynCodeLoading.java
+ create mode 100644 core/java/android/ext/settings/app/AswRestrictMemoryDynCodeLoading.java
+ create mode 100644 core/java/android/ext/settings/app/AswRestrictStorageDynCodeLoading.java
+ create mode 100644 core/java/android/ext/settings/app/AswRestrictWebViewDynCodeLoading.java
+ create mode 100644 services/core/java/com/android/server/ext/DynCodeLoadingUtils.java
+
+diff --git a/core/java/android/app/ActivityThreadHooks.java b/core/java/android/app/ActivityThreadHooks.java
+index 894b11976909..c9650442dbca 100644
+--- a/core/java/android/app/ActivityThreadHooks.java
++++ b/core/java/android/app/ActivityThreadHooks.java
+@@ -4,6 +4,7 @@ import android.annotation.Nullable;
+ import android.content.Context;
+ import android.content.pm.GosPackageState;
+ import android.content.pm.SrtPermissions;
++import android.ext.dcl.DynCodeLoading;
+ import android.location.HookedLocationManager;
+ import android.os.Bundle;
+ import android.os.Process;
+@@ -47,6 +48,8 @@ class ActivityThreadHooks {
+ 
+         HookedLocationManager.setFlags(flags[AppBindArgs.FLAGS_IDX_HOOKED_LOCATION_MANAGER]);
+ 
++        DynCodeLoading.handleAppBindFlags(flags[AppBindArgs.FLAGS_IDX_DYN_CODE_LOADING]);
++
+         if (flags[AppBindArgs.FLAGS_IDX_GSERVICES_FLAGS_REDIRECT] != 0) {
+             if (Log.isLoggable(GSERVICES_FLAGS_TAG, Log.VERBOSE)) {
+                 Log.v(GSERVICES_FLAGS_TAG, "enabling Gservices flags redirect for "
+diff --git a/core/java/android/app/AppBindArgs.java b/core/java/android/app/AppBindArgs.java
+index a60fe69f4962..a514a3f3c98c 100644
+--- a/core/java/android/app/AppBindArgs.java
++++ b/core/java/android/app/AppBindArgs.java
+@@ -7,6 +7,7 @@ public interface AppBindArgs {
+ 
+     int FLAGS_IDX_SPECIAL_RUNTIME_PERMISSIONS = 0;
+     int FLAGS_IDX_HOOKED_LOCATION_MANAGER = 1;
++    int FLAGS_IDX_DYN_CODE_LOADING = 2;
+     int FLAGS_IDX_GSERVICES_FLAGS_REDIRECT = 3;
+ 
+     int FLAGS_ARRAY_LEN = 10;
+diff --git a/core/java/android/app/IActivityManager.aidl b/core/java/android/app/IActivityManager.aidl
+index e704a1149fda..e0878d67888f 100644
+--- a/core/java/android/app/IActivityManager.aidl
++++ b/core/java/android/app/IActivityManager.aidl
+@@ -1061,6 +1061,9 @@ interface IActivityManager {
+     @EnforcePermission("INTERACT_ACROSS_USERS_FULL")
+     IBinder refreshIntentCreatorToken(in Intent intent);
+ 
++    oneway void showDynCodeLoadingNotification(int type, String pkgName, @nullable String path,
++                                            in List<String> reportBody, String denialType);
++
+     /**
+      * Reports ART optimization info.
+      */
+diff --git a/core/java/android/ext/dcl/DynCodeLoading.java b/core/java/android/ext/dcl/DynCodeLoading.java
+new file mode 100644
+index 000000000000..3a9c43e5c1a4
+--- /dev/null
++++ b/core/java/android/ext/dcl/DynCodeLoading.java
+@@ -0,0 +1,165 @@
++package android.ext.dcl;
++
++import android.annotation.NonNull;
++import android.annotation.SuppressLint;
++import android.app.ActivityManager;
++import android.app.AppGlobals;
++import android.app.Application;
++import android.content.Context;
++import android.content.pm.ApplicationInfo;
++import android.content.pm.GosPackageState;
++import android.ext.settings.app.AswRestrictMemoryDynCodeLoading;
++import android.ext.settings.app.AswRestrictStorageDynCodeLoading;
++import android.ext.settings.app.AswRestrictWebViewDynCodeLoading;
++import android.os.RemoteException;
++import android.util.Log;
++
++import java.io.File;
++import java.io.IOException;
++import java.util.ArrayList;
++import java.util.Arrays;
++import java.util.Objects;
++
++import dalvik.system.DexFile;
++
++/**
++ * Per-app dynamic code loading restrictions that can be enforced without kernel support:
++ * Java DCL checks inside ART (DexFile / InMemoryDexFile) and the flags that are read by
++ * the WebView implementation via android.os.Environment.
++ *
++ * @hide
++ */
++public class DynCodeLoading {
++    private static final String TAG = DynCodeLoading.class.getSimpleName();
++
++    /** @hide */
++    public static final int RESTRICT_MEMORY_DCL = 1;
++    /** @hide */
++    public static final int RESTRICT_STORAGE_DCL = 1 << 1;
++    /** @hide */
++    public static final int RESTRICT_WEBVIEW_DCL = 1 << 2;
++
++    /** @hide */
++    public static int getAppBindFlags(Context ctx, int userId, ApplicationInfo appInfo,
++                                      GosPackageState gosPs) {
++        int res = 0;
++
++        if (AswRestrictMemoryDynCodeLoading.I.get(ctx, userId, appInfo, gosPs)) {
++            res |= RESTRICT_MEMORY_DCL;
++        }
++
++        if (AswRestrictStorageDynCodeLoading.I.get(ctx, userId, appInfo, gosPs)) {
++            res |= RESTRICT_STORAGE_DCL;
++        }
++
++        if (AswRestrictWebViewDynCodeLoading.I.get(ctx, userId, appInfo, gosPs)) {
++            res |= RESTRICT_WEBVIEW_DCL;
++        }
++
++        return res;
++    }
++
++    private static int appBindFlags;
++
++    /** @hide */
++    public static int getAppBindFlags() {
++        return appBindFlags;
++    }
++
++    /** @hide */
++    public static void handleAppBindFlags(int flags) {
++        appBindFlags = flags;
++        if ((flags & (RESTRICT_MEMORY_DCL | RESTRICT_STORAGE_DCL)) != 0) {
++            // RESTRICT_WEBVIEW_DCL is intentionally not included here since it means
++            // "restrict DCL for WebView processes of this app" and is consumed by the WebView
++            // implementation via android.os.Environment.isWebViewDclRestricted().
++            DexFile.enableDynCodeLoadingChecks(flags);
++        }
++        var sb = new StringBuilder("AppBindFlags: ");
++        if (flags == 0) {
++            sb.append("0");
++        } else {
++            if ((flags & RESTRICT_MEMORY_DCL) != 0) {
++                sb.append("RESTRICT_MEMORY_DCL, ");
++            }
++            if ((flags & RESTRICT_STORAGE_DCL) != 0) {
++                sb.append("RESTRICT_STORAGE_DCL, ");
++            }
++            if ((flags & RESTRICT_WEBVIEW_DCL) != 0) {
++                sb.append("RESTRICT_WEBVIEW_DCL, ");
++            }
++        }
++        Log.d(TAG, sb.toString());
++    }
++
++    private static void showNotif(int type, String path, String denialType, Exception e) {
++        String pkgName = AppGlobals.getInitialPackage();
++
++        var reportLines = new ArrayList<String>();
++        reportLines.add("process: " + Application.getProcessName());
++        reportLines.add("thread: " + Thread.currentThread().getName());
++        reportLines.add("");
++        String stackTrace = Log.getStackTraceString(e);
++        reportLines.addAll(Arrays.asList(stackTrace.split("\n")));
++
++        try {
++            ActivityManager.getService().showDynCodeLoadingNotification(type, pkgName, path,
++                    reportLines, denialType);
++        } catch (RemoteException re) {
++            Log.d(TAG, "", re);
++        }
++    }
++
++    // called from native ART code
++    public static void checkInMemoryDexFileOpen(int flags) {
++        var se = new SecurityException();
++        showNotif(RESTRICT_MEMORY_DCL, null, "InMemoryDexFile", se);
++        throw se;
++    }
++
++    // called from native ART code
++    @SuppressLint("GenericException")
++    public static void checkDexFileOpen(int flags, @NonNull String rawPath) throws Exception {
++        String path;
++        try {
++            path = new File(rawPath).getCanonicalPath();
++        } catch (IOException e) {
++            path = null;
++        }
++
++        boolean allow = false;
++        if (path != null) {
++            String[] pathParts = path.split("/");
++            if (!pathParts[0].equals("")) {
++                throw new IllegalStateException(path);
++            }
++
++            switch (pathParts.length > 1 ? pathParts[1] : "") {
++                case "apex":
++                case "product":
++                case "system":
++                case "system_ext":
++                case "vendor":
++                    allow = true;
++                    break;
++                case "data":
++                    allow = path.startsWith("/data/app/") && path.endsWith(".apk");
++                    break;
++            }
++        }
++
++        if (allow) {
++            Log.d(TAG, "allowed DexFileOpen from " + rawPath);
++        } else {
++            String msg = "DCL via storage, path: " + rawPath;
++            if (!Objects.equals(rawPath, path)) {
++                msg += ", canonicalPath: " + path;
++            }
++            var e = new SecurityException(msg);
++            showNotif(RESTRICT_STORAGE_DCL, rawPath, "DexFileOpen", e);
++            throw e;
++        }
++    }
++
++    private DynCodeLoading() {}
++}
+diff --git a/core/java/android/ext/settings/ExtSettings.java b/core/java/android/ext/settings/ExtSettings.java
+index 46c6907fa2be..33ae77b86401 100644
+--- a/core/java/android/ext/settings/ExtSettings.java
++++ b/core/java/android/ext/settings/ExtSettings.java
+@@ -74,6 +74,18 @@ public class ExtSettings {
+             Setting.Scope.GLOBAL, Settings.Global.ALLOW_DISABLING_HARDENING_VIA_APP_COMPAT_CONFIG,
+             defaultBool(R.bool.setting_default_allow_disabling_hardening_via_app_compat_config));
+ 
++    public static final BoolSetting RESTRICT_MEMORY_DYN_CODE_LOADING_BY_DEFAULT = new BoolSetting(
++            Setting.Scope.GLOBAL, Settings.Global.RESTRICT_MEMORY_DYN_CODE_LOADING_BY_DEFAULT,
++            defaultBool(R.bool.setting_default_restrict_memory_dyn_code_loading));
++
++    public static final BoolSetting RESTRICT_STORAGE_DYN_CODE_LOADING_BY_DEFAULT = new BoolSetting(
++            Setting.Scope.GLOBAL, Settings.Global.RESTRICT_STORAGE_DYN_CODE_LOADING_BY_DEFAULT,
++            defaultBool(R.bool.setting_default_restrict_storage_dyn_code_loading));
++
++    public static final BoolSetting RESTRICT_WEBVIEW_DYN_CODE_LOADING_BY_DEFAULT = new BoolSetting(
++            Setting.Scope.GLOBAL, Settings.Global.RESTRICT_WEBVIEW_DYN_CODE_LOADING_BY_DEFAULT,
++            defaultBool(R.bool.setting_default_restrict_webview_dyn_code_loading));
++
+     public static final BoolSetting SHOW_SYSTEM_PROCESS_CRASH_NOTIFICATIONS = new BoolSetting(
+             Setting.Scope.GLOBAL, Settings.Global.SHOW_SYSTEM_PROCESS_CRASH_NOTIFICATIONS, false);
+ 
+diff --git a/core/java/android/ext/settings/app/AswRestrictMemoryDynCodeLoading.java b/core/java/android/ext/settings/app/AswRestrictMemoryDynCodeLoading.java
+new file mode 100644
+index 000000000000..ec35847971aa
+--- /dev/null
++++ b/core/java/android/ext/settings/app/AswRestrictMemoryDynCodeLoading.java
+@@ -0,0 +1,66 @@
++package android.ext.settings.app;
++
++import android.content.Context;
++import android.content.pm.ApplicationInfo;
++import android.content.pm.GosPackageState;
++import android.content.pm.GosPackageStateFlag;
++import android.ext.settings.ExtSettings;
++import android.util.ArraySet;
++
++import com.android.internal.R;
++import com.android.server.os.nano.AppCompatProtos;
++
++/** @hide */
++public class AswRestrictMemoryDynCodeLoading extends AppSwitch {
++    public static final AswRestrictMemoryDynCodeLoading I = new AswRestrictMemoryDynCodeLoading();
++
++    private AswRestrictMemoryDynCodeLoading() {
++        gosPsFlagNonDefault = GosPackageStateFlag.RESTRICT_MEMORY_DYN_CODE_LOADING_NON_DEFAULT;
++        gosPsFlag = GosPackageStateFlag.RESTRICT_MEMORY_DYN_CODE_LOADING;
++        gosPsFlagSuppressNotif = GosPackageStateFlag.RESTRICT_MEMORY_DYN_CODE_LOADING_SUPPRESS_NOTIF;
++        compatChangeToDisableHardening = AppCompatProtos.ALLOW_MEMORY_DYN_CODE_LOADING;
++    }
++
++    private static volatile ArraySet<String> allowedSystemPkgs;
++
++    private static boolean shouldAllowByDefaultToSystemPkg(Context ctx, String pkg) {
++        var set = allowedSystemPkgs;
++        if (set == null) {
++            set = new ArraySet<>(ctx.getResources()
++                .getStringArray(R.array.system_pkgs_allowed_memory_dyn_code_loading_by_default));
++            allowedSystemPkgs = set;
++        }
++        return set.contains(pkg);
++    }
++
++    @Override
++    public Boolean getImmutableValue(Context ctx, int userId, ApplicationInfo appInfo,
++                                     GosPackageState ps, StateInfo si) {
++        if (appInfo.isSystemApp()) {
++            if (shouldAllowByDefaultToSystemPkg(ctx, appInfo.packageName)) {
++                // allow manual restriction
++                return null;
++            }
++            si.immutabilityReason = IR_IS_SYSTEM_APP;
++            return true;
++        }
++
++        if (ps.hasFlag(GosPackageStateFlag.ENABLE_EXPLOIT_PROTECTION_COMPAT_MODE)) {
++            si.immutabilityReason = IR_EXPLOIT_PROTECTION_COMPAT_MODE;
++            return false;
++        }
++
++        return null;
++    }
++
++    @Override
++    protected boolean getDefaultValueInner(Context ctx, int userId, ApplicationInfo appInfo,
++                                           GosPackageState ps, StateInfo si) {
++        if (appInfo.isSystemApp()) {
++            return !shouldAllowByDefaultToSystemPkg(ctx, appInfo.packageName);
++        } else {
++            si.defaultValueReason = DVR_DEFAULT_SETTING;
++            return ExtSettings.RESTRICT_MEMORY_DYN_CODE_LOADING_BY_DEFAULT.get(ctx, userId);
++        }
++    }
++}
+diff --git a/core/java/android/ext/settings/app/AswRestrictStorageDynCodeLoading.java b/core/java/android/ext/settings/app/AswRestrictStorageDynCodeLoading.java
+new file mode 100644
+index 000000000000..d7523e6a0fb9
+--- /dev/null
++++ b/core/java/android/ext/settings/app/AswRestrictStorageDynCodeLoading.java
+@@ -0,0 +1,87 @@
++package android.ext.settings.app;
++
++import android.content.Context;
++import android.content.pm.ApplicationInfo;
++import android.content.pm.GosPackageState;
++import android.content.pm.GosPackageStateFlag;
++import android.content.pm.PackageManager;
++import android.ext.AppInfoExtFlag;
++import android.ext.PackageId;
++import android.ext.settings.ExtSettings;
++import android.util.ArraySet;
++
++import com.android.internal.R;
++import com.android.server.os.nano.AppCompatProtos;
++
++/** @hide */
++public class AswRestrictStorageDynCodeLoading extends AppSwitch {
++    public static final AswRestrictStorageDynCodeLoading I = new AswRestrictStorageDynCodeLoading();
++
++    private AswRestrictStorageDynCodeLoading() {
++        gosPsFlagNonDefault = GosPackageStateFlag.RESTRICT_STORAGE_DYN_CODE_LOADING_NON_DEFAULT;
++        gosPsFlag = GosPackageStateFlag.RESTRICT_STORAGE_DYN_CODE_LOADING;
++        gosPsFlagSuppressNotif = GosPackageStateFlag.RESTRICT_STORAGE_DYN_CODE_LOADING_SUPPRESS_NOTIF;
++        compatChangeToDisableHardening = AppCompatProtos.ALLOW_STORAGE_DYN_CODE_LOADING;
++    }
++
++    private static volatile ArraySet<String> allowedSystemPkgs;
++
++    private static boolean shouldAllowByDefaultToSystemPkg(Context ctx, String pkg) {
++        var set = allowedSystemPkgs;
++        if (set == null) {
++            set = new ArraySet<>(ctx.getResources()
++                .getStringArray(R.array.system_pkgs_allowed_storage_dyn_code_loading_by_default));
++            allowedSystemPkgs = set;
++        }
++        return set.contains(pkg);
++    }
++
++    @Override
++    public Boolean getImmutableValue(Context ctx, int userId, ApplicationInfo appInfo,
++                                     GosPackageState ps, StateInfo si) {
++        if (appInfo.isSystemApp()) {
++            if (shouldAllowByDefaultToSystemPkg(ctx, appInfo.packageName)) {
++                // allow manual restriction
++                return null;
++            }
++            si.immutabilityReason = IR_IS_SYSTEM_APP;
++            return true;
++        }
++
++        if (ps.hasFlag(GosPackageStateFlag.ENABLE_EXPLOIT_PROTECTION_COMPAT_MODE)) {
++            si.immutabilityReason = IR_EXPLOIT_PROTECTION_COMPAT_MODE;
++            return false;
++        }
++
++        return null;
++    }
++
++    public static boolean isGmsCoreInstalled(Context ctx, int userId) {
++        PackageManager pm = ctx.getPackageManager();
++        try {
++            ApplicationInfo info = pm.getApplicationInfoAsUser(PackageId.GMS_CORE_NAME, 0, userId);
++            return info.ext().getPackageId() == PackageId.GMS_CORE;
++        } catch (PackageManager.NameNotFoundException ignored) {
++            return false;
++        }
++    }
++
++    @Override
++    protected boolean getDefaultValueInner(Context ctx, int userId, ApplicationInfo appInfo,
++                                           GosPackageState ps, StateInfo si) {
++        if (appInfo.isSystemApp()) {
++            return !shouldAllowByDefaultToSystemPkg(ctx, appInfo.packageName);
++        } else {
++            if (appInfo.ext().hasFlag(AppInfoExtFlag.HAS_GMSCORE_CLIENT_LIBRARY)) {
++                if (isGmsCoreInstalled(ctx, userId)) {
++                    si.defaultValueReason = DVR_APP_IS_CLIENT_OF_GMSCORE;
++                    // Dynamite modules are loaded from writable data storage of GmsCore
++                    return false;
++                }
++            }
++
++            si.defaultValueReason = DVR_DEFAULT_SETTING;
++            return ExtSettings.RESTRICT_STORAGE_DYN_CODE_LOADING_BY_DEFAULT.get(ctx, userId);
++        }
++    }
++}
+diff --git a/core/java/android/ext/settings/app/AswRestrictWebViewDynCodeLoading.java b/core/java/android/ext/settings/app/AswRestrictWebViewDynCodeLoading.java
+new file mode 100644
+index 000000000000..d672c316e35a
+--- /dev/null
++++ b/core/java/android/ext/settings/app/AswRestrictWebViewDynCodeLoading.java
+@@ -0,0 +1,56 @@
++package android.ext.settings.app;
++
++import android.content.Context;
++import android.content.pm.ApplicationInfo;
++import android.content.pm.GosPackageState;
++import android.content.pm.GosPackageStateFlag;
++import android.ext.settings.ExtSettings;
++import android.util.ArraySet;
++
++import com.android.internal.R;
++
++/** @hide */
++public class AswRestrictWebViewDynCodeLoading extends AppSwitch {
++    public static final AswRestrictWebViewDynCodeLoading I = new AswRestrictWebViewDynCodeLoading();
++
++    private AswRestrictWebViewDynCodeLoading() {
++        gosPsFlagNonDefault = GosPackageStateFlag.RESTRICT_WEBVIEW_DYN_CODE_LOADING_NON_DEFAULT;
++        gosPsFlag = GosPackageStateFlag.RESTRICT_WEBVIEW_DYN_CODE_LOADING;
++    }
++
++    private static volatile ArraySet<String> allowedSystemPkgs;
++
++    private static boolean shouldAllowByDefaultToSystemPackage(Context ctx, String pkg) {
++        ArraySet<String> set = allowedSystemPkgs;
++        if (set == null) {
++            set = new ArraySet<>(ctx.getResources()
++                .getStringArray(R.array.system_pkgs_allowed_webview_dyn_code_loading_by_default));
++            allowedSystemPkgs = set;
++        }
++        return set.contains(pkg);
++    }
++
++    @Override
++    public Boolean getImmutableValue(Context ctx, int userId, ApplicationInfo appInfo,
++                                     GosPackageState ps, StateInfo si) {
++        if (appInfo.isSystemApp()) {
++            if (shouldAllowByDefaultToSystemPackage(ctx, appInfo.packageName)) {
++                // allow manual restriction
++                return null;
++            }
++            return true;
++        }
++
++        return null;
++    }
++
++    @Override
++    protected boolean getDefaultValueInner(Context ctx, int userId, ApplicationInfo appInfo,
++                                           GosPackageState ps, StateInfo si) {
++        if (appInfo.isSystemApp()) {
++            return !shouldAllowByDefaultToSystemPackage(ctx, appInfo.packageName);
++        } else {
++            return ExtSettings.RESTRICT_WEBVIEW_DYN_CODE_LOADING_BY_DEFAULT.get(ctx, userId);
++        }
++    }
++}
+diff --git a/core/java/android/os/Environment.java b/core/java/android/os/Environment.java
+index 1bddf271fb21..933c88d3af2a 100644
+--- a/core/java/android/os/Environment.java
++++ b/core/java/android/os/Environment.java
+@@ -1718,4 +1718,26 @@ public class Environment {
+     public static File maybeTranslateEmulatedPathToInternal(File path) {
+         return StorageManager.maybeTranslateEmulatedPathToInternal(path);
+     }
++
++    private static boolean checkDclAppBindFlag(int flag) {
++        return (android.ext.dcl.DynCodeLoading.getAppBindFlags() & flag) != 0;
++    }
++
++    /** @hide */
++    @UnsupportedAppUsage
++    public static boolean isMemoryDclRestricted() {
++        return checkDclAppBindFlag(android.ext.dcl.DynCodeLoading.RESTRICT_MEMORY_DCL);
++    }
++
++    /** @hide */
++    @UnsupportedAppUsage
++    public static boolean isStorageDclRestricted() {
++        return checkDclAppBindFlag(android.ext.dcl.DynCodeLoading.RESTRICT_STORAGE_DCL);
++    }
++
++    /** @hide */
++    @UnsupportedAppUsage
++    public static boolean isWebViewDclRestricted() {
++        return checkDclAppBindFlag(android.ext.dcl.DynCodeLoading.RESTRICT_WEBVIEW_DCL);
++    }
+ }
+diff --git a/core/java/android/provider/Settings.java b/core/java/android/provider/Settings.java
+index ef05b4eca5a6..9c1408bff009 100644
+--- a/core/java/android/provider/Settings.java
++++ b/core/java/android/provider/Settings.java
+@@ -15873,6 +15873,18 @@ public final class Settings {
+         @Protected(readWrite = KnownSystemPackage.SETTINGS)
+         public static final String ALLOW_CLIPBOARD_READ_BY_DEFAULT = "allow_clipboard_read";
+ 
++        /** @hide */
++        @Protected(readWrite = KnownSystemPackage.SETTINGS)
++        public static final String RESTRICT_MEMORY_DYN_CODE_LOADING_BY_DEFAULT = "restrict_memory_dyn_code_exec";
++
++        /** @hide */
++        @Protected(readWrite = KnownSystemPackage.SETTINGS)
++        public static final String RESTRICT_STORAGE_DYN_CODE_LOADING_BY_DEFAULT = "restrict_storage_dyn_code_exec";
++
++        /** @hide */
++        @Protected(readWrite = KnownSystemPackage.SETTINGS)
++        public static final String RESTRICT_WEBVIEW_DYN_CODE_LOADING_BY_DEFAULT = "restrict_webview_dyn_code_exec";
++
+         // ExtSettings END
+ 
+         // NOTE: If you add new settings here, be sure to add them to
+diff --git a/core/res/res/values/config_ext.xml b/core/res/res/values/config_ext.xml
+index c770558059aa..906771cd54f8 100644
+--- a/core/res/res/values/config_ext.xml
++++ b/core/res/res/values/config_ext.xml
+@@ -3,6 +3,35 @@
+     <bool name="setting_default_allow_disabling_hardening_via_app_compat_config">true</bool>
+     <java-symbol type="bool" name="setting_default_allow_disabling_hardening_via_app_compat_config" />
+ 
++    <bool name="setting_default_restrict_memory_dyn_code_loading">false</bool>
++    <java-symbol type="bool" name="setting_default_restrict_memory_dyn_code_loading" />
++
++    <bool name="setting_default_restrict_storage_dyn_code_loading">false</bool>
++    <java-symbol type="bool" name="setting_default_restrict_storage_dyn_code_loading" />
++
++    <bool name="setting_default_restrict_webview_dyn_code_loading">false</bool>
++    <java-symbol type="bool" name="setting_default_restrict_webview_dyn_code_loading" />
++
++    <string-array translatable="false" name="system_pkgs_allowed_memory_dyn_code_loading_by_default">
++        <item>app.vanadium.browser</item>
++        <!-- original-package for Vanadium -->
++        <item>org.chromium.chrome</item>
++    </string-array>
++    <java-symbol type="array" name="system_pkgs_allowed_memory_dyn_code_loading_by_default" />
++
++    <string-array translatable="false" name="system_pkgs_allowed_storage_dyn_code_loading_by_default">
++    </string-array>
++    <java-symbol type="array" name="system_pkgs_allowed_storage_dyn_code_loading_by_default" />
++
++    <string-array translatable="false" name="system_pkgs_allowed_webview_dyn_code_loading_by_default">
++        <item>app.grapheneos.pdfviewer</item>
++        <!-- original-package -->
++        <item>org.grapheneos.pdfviewer</item>
++        <!-- requires WebAssembly, which doesn't work in jitless mode -->
++        <item>com.android.virtualization.terminal</item>
++    </string-array>
++    <java-symbol type="array" name="system_pkgs_allowed_webview_dyn_code_loading_by_default" />
++
+     <string name="config_first_party_app_source_package_name">app.grapheneos.apps</string>
+     <java-symbol type="string" name="config_first_party_app_source_package_name" />
+ 
+diff --git a/core/res/res/values/public-ext.xml b/core/res/res/values/public-ext.xml
+index 555acd415d39..91737e6c554a 100644
+--- a/core/res/res/values/public-ext.xml
++++ b/core/res/res/values/public-ext.xml
+@@ -3,6 +3,12 @@
+     <staging-public-group type="array" first-id="0x0195f000">
+         <!-- @hide -->
+         <public name="read_additional_security_state_known_signers"/>
++        <!-- @hide -->
++        <public name="system_pkgs_allowed_memory_dyn_code_loading_by_default"/>
++        <!-- @hide -->
++        <public name="system_pkgs_allowed_storage_dyn_code_loading_by_default"/>
++        <!-- @hide -->
++        <public name="system_pkgs_allowed_webview_dyn_code_loading_by_default"/>
+     </staging-public-group>
+ 
+     <staging-public-group type="bool" first-id="0x018bf000">
+@@ -14,6 +20,12 @@
+         <public name="config_usb_port_security_applies_to_pogo_pins"/>        
+         <!-- @hide -->
+         <public name="setting_default_allow_clipboard_read"/>
++        <!-- @hide -->
++        <public name="setting_default_restrict_memory_dyn_code_loading"/>
++        <!-- @hide -->
++        <public name="setting_default_restrict_storage_dyn_code_loading"/>
++        <!-- @hide -->
++        <public name="setting_default_restrict_webview_dyn_code_loading"/>
+     </staging-public-group>
+ 
+     <staging-public-group type="drawable" first-id="0x0194f000">
+@@ -85,5 +97,9 @@
+         <public name="usb_port_security_error_title"/>
+         <!-- @hide -->
+         <public name="clipboard_access_blocked"/>
++        <!-- @hide -->
++        <public name="notif_memory_dcl_title"/>
++        <!-- @hide -->
++        <public name="notif_storage_dcl_title"/>
+     </staging-public-group>
+ </resources>
+diff --git a/core/res/res/values/string_ext.xml b/core/res/res/values/string_ext.xml
+index 79d9eac4629a..cd169b1cde05 100644
+--- a/core/res/res/values/string_ext.xml
++++ b/core/res/res/values/string_ext.xml
+@@ -32,4 +32,10 @@
+     <string name="clipboard_access_blocked">%1$s was blocked from accessing your clipboard</string>
+     <java-symbol type="string" name="clipboard_access_blocked" />
+ 
++    <string name="notif_memory_dcl_title">%1$s tried to perform DCL via memory</string>
++    <java-symbol type="string" name="notif_memory_dcl_title" />
++
++    <string name="notif_storage_dcl_title">%1$s tried to perform DCL via storage</string>
++    <java-symbol type="string" name="notif_storage_dcl_title" />
++
+ </resources>
+diff --git a/services/core/java/com/android/server/am/ActivityManagerService.java b/services/core/java/com/android/server/am/ActivityManagerService.java
+index 8474f49c7a4e..11dfb946afec 100644
+--- a/services/core/java/com/android/server/am/ActivityManagerService.java
++++ b/services/core/java/com/android/server/am/ActivityManagerService.java
+@@ -525,6 +525,7 @@ import com.android.server.compat.PlatformCompat;
+ import com.android.server.contentcapture.ContentCaptureManagerInternal;
+ import com.android.server.crashrecovery.CrashRecoveryHelper;
+ import com.android.server.criticalevents.CriticalEventLog;
++import com.android.server.ext.DynCodeLoadingUtils;
+ import com.android.server.ext.PackageManagerHooks;
+ import com.android.server.firewall.IntentFirewall;
+ import com.android.server.graphics.fonts.FontManagerInternal;
+@@ -21341,6 +21342,21 @@ public class ActivityManagerService extends IActivityManager.Stub
+         }
+     }
+ 
++    @Override
++    public void showDynCodeLoadingNotification(int type, String pkgName, @Nullable String path,
++                                            List<String> reportBody, String denialType) {
++        final int callerUid = Binder.getCallingUid();
++        enforceCallingPackage(pkgName, callerUid, true);
++
++        final long token = Binder.clearCallingIdentity();
++        try {
++            DynCodeLoadingUtils.handleAppReportedDcl(mContext, type, pkgName,
++                    UserHandle.getUserId(callerUid), path, reportBody, denialType);
++        } finally {
++            Binder.restoreCallingIdentity(token);
++        }
++    }
++
+     @Override
+     public void reportOptimizationInfo(@NonNull IBinder app, @NonNull String compilerFilter,
+             @NonNull String compilationReason) {
+diff --git a/services/core/java/com/android/server/ext/DynCodeLoadingUtils.java b/services/core/java/com/android/server/ext/DynCodeLoadingUtils.java
+new file mode 100644
+index 000000000000..b8e6fbc398b3
+--- /dev/null
++++ b/services/core/java/com/android/server/ext/DynCodeLoadingUtils.java
+@@ -0,0 +1,98 @@
++package com.android.server.ext;
++
++import android.annotation.Nullable;
++import android.content.Context;
++import android.content.Intent;
++import android.content.pm.ApplicationInfo;
++import android.content.pm.GosPackageStateFlag;
++import android.content.pm.PackageManagerInternal;
++import android.ext.LogViewerApp;
++import android.ext.SettingsIntents;
++import android.ext.dcl.DynCodeLoading;
++import android.os.Process;
++import android.util.Slog;
++
++import com.android.internal.R;
++import com.android.server.LocalServices;
++
++import java.util.ArrayList;
++import java.util.List;
++
++public class DynCodeLoadingUtils {
++    private static final String TAG = DynCodeLoadingUtils.class.getSimpleName();
++
++    public static class DclReport {
++        public final String type;
++        public final String denialType;
++        public ArrayList<String> lines = new ArrayList<>();
++
++        private DclReport(String type, String denialType) {
++            this.type = type;
++            this.denialType = denialType;
++        }
++
++        public static DclReport createForMemoryDcl(String denialType) {
++            return new DclReport("memory_DCL", denialType);
++        }
++
++        public static DclReport createForStorageDcl(String denialType) {
++            return new DclReport("storage_DCL", denialType);
++        }
++    }
++
++    public static void handleAppReportedDcl(Context ctx, int type, String pkgName, int userId, @Nullable String path,
++                                            List<String> reportBody, String denialType) {
++        Slog.d(TAG, "handleAppReportedDcl, denialType: " + denialType + ", pkg: " + pkgName + ", path: " + path);
++
++        var pm = LocalServices.getService(PackageManagerInternal.class);
++        ApplicationInfo appInfo = pm.getApplicationInfo(pkgName, 0, Process.SYSTEM_UID, userId);
++        if (appInfo == null) {
++            Slog.d(TAG, "appInfo is null");
++            return;
++        }
++
++        if (type == DynCodeLoading.RESTRICT_MEMORY_DCL) {
++            var n = createMemoryDclNotif(ctx, appInfo);
++            var report = DclReport.createForMemoryDcl(denialType);
++            report.lines.addAll(reportBody);
++            n.moreInfoIntent = DynCodeLoadingUtils.getMoreInfoIntent(n, report);
++            n.maybeShow();
++        } else if (type == DynCodeLoading.RESTRICT_STORAGE_DCL) {
++            var n = createStorageDclNotif(ctx, appInfo);
++            var report = DynCodeLoadingUtils.DclReport.createForStorageDcl(denialType);
++            report.lines.addAll(reportBody);
++            n.moreInfoIntent = DynCodeLoadingUtils.getMoreInfoIntent(n, report);
++            n.maybeShow();
++        } else {
++            throw new IllegalArgumentException(Integer.toString(type));
++        }
++    }
++
++    public static AppSwitchNotification createMemoryDclNotif(
++            Context ctx, ApplicationInfo appInfo) {
++        var n = AppSwitchNotification.create(ctx, appInfo, SettingsIntents.APP_MEMORY_DYN_CODE_LOADING);
++        n.titleRes = R.string.notif_memory_dcl_title;
++        n.gosPsFlagSuppressNotif = GosPackageStateFlag.RESTRICT_MEMORY_DYN_CODE_LOADING_SUPPRESS_NOTIF;
++        return n;
++    }
++
++    public static Intent getMoreInfoIntent(AppSwitchNotification n, DclReport report) {
++        var lines = new ArrayList<String>();
++        lines.add("package: " + n.pkgName + ':' + n.appInfo.longVersionCode);
++        lines.add("");
++        lines.add("DCL denial type: " + report.denialType);
++        lines.addAll(report.lines);
++
++        Intent i = LogViewerApp.createBaseErrorReportIntent(String.join("\n", lines));
++        i.putExtra(LogViewerApp.EXTRA_ERROR_TYPE, report.type);
++        i.putExtra(LogViewerApp.EXTRA_SOURCE_APP_INFO, n.appInfo);
++        return i;
++    }
++
++    public static AppSwitchNotification createStorageDclNotif(Context ctx, ApplicationInfo appInfo) {
++        var n = AppSwitchNotification.create(ctx, appInfo, SettingsIntents.APP_STORAGE_DYN_CODE_LOADING);
++        n.titleRes = R.string.notif_storage_dcl_title;
++        n.gosPsFlagSuppressNotif = GosPackageStateFlag.RESTRICT_STORAGE_DYN_CODE_LOADING_SUPPRESS_NOTIF;
++        return n;
++    }
++}
+diff --git a/services/core/java/com/android/server/ext/PackageManagerHooks.java b/services/core/java/com/android/server/ext/PackageManagerHooks.java
+index 5437c4db02ee..52341e5bb55c 100644
+--- a/services/core/java/com/android/server/ext/PackageManagerHooks.java
++++ b/services/core/java/com/android/server/ext/PackageManagerHooks.java
+@@ -118,6 +118,9 @@ public class PackageManagerHooks {
+         flagsArr[AppBindArgs.FLAGS_IDX_HOOKED_LOCATION_MANAGER] =
+                 HookedLocationManager.getFlags(gosPs, isUserApp);
+ 
++        flagsArr[AppBindArgs.FLAGS_IDX_DYN_CODE_LOADING] =
++                android.ext.dcl.DynCodeLoading.getAppBindFlags(context, userId, appInfo, unfilteredGosPs);
++
+         flagsArr[AppBindArgs.FLAGS_IDX_GSERVICES_FLAGS_REDIRECT] =
+                 getGservicesFlagsRedirectFlag(pmComputer, appInfo, appUid, userId);
+ 
