@@ -1,0 +1,46 @@
+From 72632862a26dfa5c442adc10e817fd4a3237acb6 Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Mon, 14 Dec 2026 14:37:17 +0000
+Subject: [PATCH] vold: refuse self-nested app dirs instead of preparing them
+
+An app (Navi) asks vold to set up
+Android/data/<pkg>/files/storage/emulated/0/Android/data/<pkg>/cache on every payment.
+Preparing that doubled tree hung vold and froze the device (power button dead).
+Fail fast with -EINVAL; apps already handle setupAppDir failures (seen with ENOTDIR).
+---
+ VolumeManager.cpp | 19 +++++++++++++++++++
+ 1 file changed, 19 insertions(+)
+
+diff --git a/VolumeManager.cpp b/VolumeManager.cpp
+index 2b42e25..51f16bf 100644
+--- a/VolumeManager.cpp
++++ b/VolumeManager.cpp
+@@ -1152,6 +1152,25 @@ int VolumeManager::setupAppDir(const std::string& path, int32_t appUid, bool fix
+ 
+     const std::string volumeRoot = volume->getRootPath();  // eg /data/media/0
+ 
++    // StarkOS: refuse self-nested app dirs such as
++    // Android/data/<pkg>/files/storage/emulated/0/Android/data/<pkg>/cache. Some apps (Navi) build
++    // these from a doubled path; preparing them hung vold and froze the whole device. An app dir can
++    // never legitimately contain another Android/{data,media,obb} tree, so fail fast like ENOTDIR would.
++    {
++        const std::string rel = path.substr(volume->getPath().length());
++        const size_t first = rel.find("/Android/");
++        if (first != std::string::npos) {
++            const std::string tail = rel.substr(first + 9);
++            if (tail.find("/Android/data/") != std::string::npos ||
++                tail.find("/Android/media/") != std::string::npos ||
++                tail.find("/Android/obb/") != std::string::npos ||
++                tail.find("/storage/emulated/") != std::string::npos) {
++                LOG(WARNING) << "StarkOS: refusing self-nested app dir " << path << " for uid " << appUid;
++                return -EINVAL;
++            }
++        }
++    }
++
+     const int access_result = access(lowerPath.c_str(), F_OK);
+     if (fixupExistingOnly && access_result != 0) {
+         // Nothing to fixup
+-- 
+2.43.0
+
