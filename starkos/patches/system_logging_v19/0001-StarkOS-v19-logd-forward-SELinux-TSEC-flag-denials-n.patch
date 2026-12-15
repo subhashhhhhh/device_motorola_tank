@@ -1,0 +1,113 @@
+From cd859b6f4c5642ec190d478ff3bdc18ea9ec387a Mon Sep 17 00:00:00 2001
+From: Subhash Gottumukkala <subhashgottumukkala17@gmail.com>
+Date: Tue, 15 Dec 2026 05:37:59 +0000
+Subject: [PATCH] StarkOS v19: logd: forward SELinux TSEC flag denials (native
+ debugging / DCL) to system_server
+
+GrapheneOS platform_system_logging e0d5bef + 7b755a0.
+
+Change-Id: Iad11295b3fe6850169a3a20e2e9d40e2bdedf6f1
+---
+ logd/LogAudit.cpp    |  5 +++++
+ logd/LogListener.cpp | 43 +++++++++++++++++++++++++++++++++++++++++++
+ logd/LogListener.h   |  4 ++++
+ 3 files changed, 52 insertions(+)
+
+diff --git a/logd/LogAudit.cpp b/logd/LogAudit.cpp
+index 372ccdd..431f68e 100644
+--- a/logd/LogAudit.cpp
++++ b/logd/LogAudit.cpp
+@@ -38,6 +38,7 @@
+ #include <private/android_logger.h>
+ 
+ #include "LogKlog.h"
++#include "LogListener.h"
+ #include "LogUtils.h"
+ #include "libaudit.h"
+ 
+@@ -101,6 +102,10 @@ bool LogAudit::onDataAvailable(SocketClient* cli) {
+         return false;
+     }
+ 
++    if (rep.nlh.nlmsg_type == 1499) { // defined in kernel, in include/uapi/linux/audit.h
++        OnNotableMessage(NOTABLE_MSG_SELINUX_TSEC_FLAG_DENIAL, 0, 0, rep.data, rep.nlh.nlmsg_len);
++    }
++
+     if (logPrint("type=%d %.*s", rep.nlh.nlmsg_type, rep.nlh.nlmsg_len, rep.data) >= 0) {
+         logDecodedPath(rep.data);
+     }
+diff --git a/logd/LogListener.cpp b/logd/LogListener.cpp
+index b7a8e6b..0fdb41b 100644
+--- a/logd/LogListener.cpp
++++ b/logd/LogListener.cpp
+@@ -22,8 +22,11 @@
+ #include <sys/un.h>
+ #include <unistd.h>
+ 
++#include <mutex>
+ #include <thread>
+ 
++#include <android/os/logcat/ILogcatManagerService.h>
++#include <binder/IServiceManager.h>
+ #include <cutils/sockets.h>
+ #include <private/android_filesystem_config.h>
+ #include <private/android_logger.h>
+@@ -88,6 +91,46 @@ void LogListener::ThreadFunction() {
+     }
+ }
+ 
++std::mutex logcatManagerCheckLock;
++android::sp<android::os::logcat::ILogcatManagerService> logcatManager;
++
++void OnNotableMessage(const int type, const uid_t uid, const pid_t pid, const char* msg, const size_t msg_len) {
++    using namespace android;
++    using android::os::logcat::ILogcatManagerService;
++
++    for (int i = 0; i < 2; ++i) {
++        sp<ILogcatManagerService> lm = nullptr;
++        {
++            std::lock_guard<std::mutex> guard(logcatManagerCheckLock);
++            if (logcatManager == nullptr) {
++                logcatManager = interface_cast<ILogcatManagerService>(
++                        defaultServiceManager()->checkService(String16("logcat")));
++
++                if (logcatManager == nullptr) {
++                    // system_server hasn't started yet
++                    return;
++                }
++            }
++        }
++
++        static_assert(sizeof(char) == sizeof(uint8_t));
++        auto msg_u8 = reinterpret_cast<const uint8_t*>(msg);
++        std::vector<uint8_t> msgVec(msg_u8, msg_u8 + msg_len);
++
++        binder::Status status = logcatManager->onNotableMessage(type, uid, pid, msgVec);
++
++        if (status.isOk()) {
++            return;
++        }
++
++        {
++            std::lock_guard<std::mutex> guard(logcatManagerCheckLock);
++            // happens after system_server restart, which makes logcatManager reference stale
++            logcatManager = nullptr;
++        }
++    }
++}
++
+ void LogListener::HandleDataUring() {
+     void* payload = nullptr;
+     size_t payload_len = 0;
+diff --git a/logd/LogListener.h b/logd/LogListener.h
+index e68f4ed..d7a03c3 100644
+--- a/logd/LogListener.h
++++ b/logd/LogListener.h
+@@ -36,3 +36,7 @@ class LogListener {
+     int socket_;
+     LogBuffer* logbuf_;
+ };
++
++#define NOTABLE_MSG_SELINUX_TSEC_FLAG_DENIAL 0
++
++void OnNotableMessage(const int type, const uid_t uid, const pid_t pid, const char* msg, const size_t msg_len);

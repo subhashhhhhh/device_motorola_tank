@@ -1,0 +1,144 @@
+From 7d3066b8a0b1e84168327024e7386edfa734b5eb Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Tue, 15 Dec 2026 05:35:26 +0000
+Subject: [PATCH] StarkOS v19: libselinux: selinux_android_setcontext2 +
+ grapheneos_flags process attribute (GrapheneOS port, non-fatal write failure)
+
+From GrapheneOS platform_external_selinux 2ce3a31, a75a2ea, 89cbe3f. Deviation: failure to write the attribute is logged once and ignored so zygote cannot abort when the kernel lacks it.
+
+Change-Id: I3b64818a1409a311b1f9bfa72a8587639a9205fa
+---
+ libselinux/Android.bp                   |  1 +
+ libselinux/exported.map.txt             |  1 +
+ libselinux/include/selinux/android.h    |  6 ++++++
+ libselinux/include/selinux/selinux.h    |  2 ++
+ libselinux/src/android/android_device.c | 27 +++++++++++++++++++++++++
+ libselinux/src/procattr.c               |  2 ++
+ 6 files changed, 39 insertions(+)
+
+diff --git a/libselinux/Android.bp b/libselinux/Android.bp
+index 8427cda..7708034 100644
+--- a/libselinux/Android.bp
++++ b/libselinux/Android.bp
+@@ -299,6 +299,7 @@ rust_bindgen {
+         "--allowlist-function=selinux_android_set_sehandle",
+         "--allowlist-function=selinux_android_setcon",
+         "--allowlist-function=selinux_android_setcontext",
++        "--allowlist-function=selinux_android_setcontext2",
+         "--allowlist-function=selinux_android_vendor_service_context_handle",
+         "--allowlist-function=selinux_check_access",
+         "--allowlist-function=selinux_log_callback",
+diff --git a/libselinux/exported.map.txt b/libselinux/exported.map.txt
+index 4cd1961..e64c77d 100644
+--- a/libselinux/exported.map.txt
++++ b/libselinux/exported.map.txt
+@@ -32,6 +32,7 @@ LIBSELINUX_R {
+     selinux_android_set_sehandle; # llndk systemapi
+     selinux_android_setcon; # llndk systemapi
+     selinux_android_setcontext; # llndk systemapi
++    selinux_android_setcontext2; # llndk systemapi
+     selinux_android_vendor_service_context_handle; # llndk systemapi
+     selinux_check_access; # llndk systemapi
+     selinux_log_callback; # llndk systemapi
+diff --git a/libselinux/include/selinux/android.h b/libselinux/include/selinux/android.h
+index 8c3d6d4..bc43711 100644
+--- a/libselinux/include/selinux/android.h
++++ b/libselinux/include/selinux/android.h
+@@ -50,6 +50,12 @@ extern int selinux_android_setcontext(uid_t uid,
+ 				      const char *seinfo,
+ 				      const char *name);
+ 
++extern int selinux_android_setcontext2(uid_t uid,
++				      bool isSystemServer,
++				      const char *seinfo,
++				      const char *name,
++				      const uint64_t grapheneos_flags);
++
+ /* Builds a new context based on context, adding the categories from userid and
+  * appid. If userid or appid are -1, the corresponding categories are not
+  * modified. */
+diff --git a/libselinux/include/selinux/selinux.h b/libselinux/include/selinux/selinux.h
+index 50419a7..df6ee6c 100644
+--- a/libselinux/include/selinux/selinux.h
++++ b/libselinux/include/selinux/selinux.h
+@@ -44,6 +44,8 @@ extern int getcon_raw(char ** con);
+ extern int setcon(const char * con);
+ extern int setcon_raw(const char * con);
+ 
++extern int setgrapheneos_flags(const char * flags);
++
+ /* Get context of process identified by pid, and 
+    set *con to refer to it.  Caller must free via freecon. */
+ extern int getpidcon(pid_t pid, char ** con);
+diff --git a/libselinux/src/android/android_device.c b/libselinux/src/android/android_device.c
+index 9339e8a..bff7036 100644
+--- a/libselinux/src/android/android_device.c
++++ b/libselinux/src/android/android_device.c
+@@ -3,6 +3,7 @@
+ #include <fcntl.h>
+ #include <fnmatch.h>
+ #include <fts.h>
++#include <inttypes.h>
+ #include <libgen.h>
+ #include <limits.h>
+ #include <linux/magic.h>
+@@ -89,6 +90,15 @@ int selinux_android_setcontext(uid_t uid,
+ 			       bool isSystemServer,
+ 			       const char *seinfo,
+ 			       const char *pkgname)
++{
++    return selinux_android_setcontext2(uid, isSystemServer, seinfo, pkgname, 0);
++}
++
++int selinux_android_setcontext2(uid_t uid,
++			       bool isSystemServer,
++			       const char *seinfo,
++			       const char *pkgname,
++			       const uint64_t grapheneos_flags)
+ {
+ 	char *orig_ctx_str = NULL;
+ 	const char *ctx_str = NULL;
+@@ -120,6 +130,23 @@ int selinux_android_setcontext(uid_t uid,
+ 	if (rc < 0)
+ 		goto err;
+ 
++	char buf_for_hex_uint64[17]; // up to 16 hex chars (64 / 4) + NUL
++	if (grapheneos_flags != 0) {
++		snprintf(buf_for_hex_uint64, sizeof buf_for_hex_uint64, "%" PRIx64 , grapheneos_flags);
++
++		/* StarkOS v19: never abort the spawn if the kernel lacks (or rejects) the
++		 * grapheneos_flags attribute, log once and continue without the flags. */
++		rc = setgrapheneos_flags(buf_for_hex_uint64);
++		if (rc < 0) {
++			static int logged_flags_error;
++			if (!__sync_lock_test_and_set(&logged_flags_error, 1))
++				selinux_log(SELINUX_ERROR,
++					"%s:  writing grapheneos_flags '%s' failed (%s), continuing without kernel flags (logged once)\n",
++					__FUNCTION__, buf_for_hex_uint64, strerror(errno));
++			rc = 0;
++		}
++	}
++
+ 	if (strcmp(ctx_str, orig_ctx_str)) {
+ 		rc = selinux_android_setcon(ctx_str);
+ 		if (rc < 0)
+diff --git a/libselinux/src/procattr.c b/libselinux/src/procattr.c
+index b7a93a2..e413de1 100644
+--- a/libselinux/src/procattr.c
++++ b/libselinux/src/procattr.c
+@@ -19,6 +19,7 @@ static __thread char *prev_exec = UNSET;
+ static __thread char *prev_fscreate = UNSET;
+ static __thread char *prev_keycreate = UNSET;
+ static __thread char *prev_sockcreate = UNSET;
++static __thread char *prev_grapheneos_flags = UNSET;
+ 
+ static pthread_once_t once = PTHREAD_ONCE_INIT;
+ static pthread_key_t destructor_key;
+@@ -282,6 +283,7 @@ all_selfattr_def(con, "current", prev_current)
+     all_selfattr_def(fscreatecon, "fscreate", prev_fscreate)
+     all_selfattr_def(sockcreatecon, "sockcreate", prev_sockcreate)
+     all_selfattr_def(keycreatecon, "keycreate", prev_keycreate)
++    all_selfattr_def(grapheneos_flags, "grapheneos_flags", prev_grapheneos_flags)
+ 
+ int getpidcon_raw(pid_t pid, char **c)
+ {

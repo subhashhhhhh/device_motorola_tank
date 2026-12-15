@@ -1,0 +1,2 @@
+# StarkOS v19: label the dwc3 UDC (soft_connect) so init can drive it without touching generic sysfs
+genfscon sysfs /devices/platform/soc/a600000.ssusb/a600000.dwc3/udc/a600000.dwc3 u:object_r:sysfs_udc:s0

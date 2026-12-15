@@ -1,0 +1,3 @@
+# StarkOS v19: init applies the USB-C port security state (starkos-usb-port.rc)
+allow init sysfs_udc:file w_file_perms;
+allow init sysfs_usbcore:file w_file_perms;

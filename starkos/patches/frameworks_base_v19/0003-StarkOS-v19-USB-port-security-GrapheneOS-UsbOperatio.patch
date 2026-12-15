@@ -1,0 +1,25 @@
+From cc8f3f110b1d09e26bfc861108e2b6e79dc4d208 Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Tue, 15 Dec 2026 05:33:03 +0000
+Subject: [PATCH 3/5] StarkOS v19: USB port security: GrapheneOS
+ UsbOperationInternal: add missing mOperationComplete check
+
+Cherry-picked from GrapheneOS platform_frameworks_base 674899a97c24.
+---
+ core/java/android/hardware/usb/UsbOperationInternal.java | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/core/java/android/hardware/usb/UsbOperationInternal.java b/core/java/android/hardware/usb/UsbOperationInternal.java
+index 9e655f24a0e9..516b8d97c302 100644
+--- a/core/java/android/hardware/usb/UsbOperationInternal.java
++++ b/core/java/android/hardware/usb/UsbOperationInternal.java
+@@ -142,6 +142,9 @@ public final class UsbOperationInternal extends IUsbOperationInternal.Stub {
+     public void waitForOperationComplete() {
+         mLock.lock();
+         try {
++            if (mOperationComplete) {
++                return;
++            }
+             long now = System.currentTimeMillis();
+             long deadline = now + USB_OPERATION_TIMEOUT_MSECS;
+             // Wait in loop to overcome spurious wakeups.

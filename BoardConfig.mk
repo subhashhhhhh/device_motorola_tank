@@ -38,3 +38,7 @@ include vendor/motorola/tank/BoardConfigVendor.mk
 
 # Previous-boot kernel log copy (pstore), readable by shell
 SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/pstore
+
+# USB-C port control (init writes the UDC soft_connect and usbcore authorized_default)
+SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/usbport
+BOARD_VENDOR_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/usbport-vendor

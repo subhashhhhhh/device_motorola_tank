@@ -304,4 +304,8 @@
 
     <!-- Whether to enable fp unlock when screen turns off on udfps devices -->
     <bool name="config_screen_off_udfps_enabled">true</bool>
+
+    <!-- StarkOS v19: GrapheneOS USB-C port security (UsbPortSecurityHooks), implemented in
+         init (starkos-usb-port.rc): UDC pull-up for the gadget side, usbcore authorized_default for the host side -->
+    <bool name="config_usbPortSecuritySupported">true</bool>
 </resources>

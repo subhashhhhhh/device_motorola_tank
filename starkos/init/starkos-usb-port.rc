@@ -1,0 +1,26 @@
+# StarkOS v19: USB-C port control (GrapheneOS port security, Settings > Security > Exploit protection).
+# Runs from system_ext, so in the init domain. UsbPortSecurityHooks (system_server) drives two properties:
+#  - security.deny_new_usb2 : 1 = deny NEW USB host connections (devices plugged into the phone)
+#  - sys.port_security_mode : ports_disabled | charging-only_immediate | charging-only | ports_enabled
+# Host side: usbcore authorized_default=0 leaves newly attached devices unauthorized (no driver binds,
+#   no data), already authorized devices keep working; -1 is the kernel default. Also the GrapheneOS
+#   kernel.deny_new_usb2 sysctl when the kernel has it.
+# Device side (phone seen as a USB device by a PC, includes adb): the dwc3 UDC pull-up is dropped via
+#   soft_connect, so the PC sees no device. "charging-only" (applies after the current connection ends)
+#   leaves an established session alone.
+on property:security.deny_new_usb2=1
+    write /sys/module/usbcore/parameters/authorized_default 0
+    write /proc/sys/kernel/deny_new_usb2 1
+
+on property:security.deny_new_usb2=0
+    write /sys/module/usbcore/parameters/authorized_default -1
+    write /proc/sys/kernel/deny_new_usb2 0
+
+on property:sys.port_security_mode=ports_disabled
+    write /sys/class/udc/a600000.dwc3/soft_connect disconnect
+
+on property:sys.port_security_mode=charging-only_immediate
+    write /sys/class/udc/a600000.dwc3/soft_connect disconnect
+
+on property:sys.port_security_mode=ports_enabled
+    write /sys/class/udc/a600000.dwc3/soft_connect connect

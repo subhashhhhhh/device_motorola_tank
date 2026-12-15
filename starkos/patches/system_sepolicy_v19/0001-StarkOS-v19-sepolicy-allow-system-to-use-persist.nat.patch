@@ -1,0 +1,23 @@
+From b38e94bff01cea95d9d51919d4e06790c7e8bfa6 Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Tue, 15 Dec 2026 05:38:10 +0000
+Subject: [PATCH] StarkOS v19: sepolicy: allow system to use
+ persist.native_debug
+
+GrapheneOS platform_system_sepolicy 0e78d4c0d.
+---
+ private/property_contexts | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/private/property_contexts b/private/property_contexts
+index 5595d64ec..8b3d5e101 100644
+--- a/private/property_contexts
++++ b/private/property_contexts
+@@ -65,6 +65,7 @@ persist.nfc.            u:object_r:nfc_prop:s0
+ persist.nfc_cfg.        u:object_r:nfc_prop:s0
+ persist.debug.          u:object_r:persist_debug_prop:s0
+ persist.debug.user_mode_emulation u:object_r:system_user_mode_emulation_prop:s0
++persist.native_debug    u:object_r:system_prop:s0
+ persist.user.hsum_boot_strategy      u:object_r:hsum_boot_strategy_prop:s0
+ logd.                   u:object_r:logd_prop:s0
+ persist.logd.           u:object_r:logd_prop:s0

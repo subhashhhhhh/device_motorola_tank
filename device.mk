@@ -99,7 +99,8 @@ PRODUCT_PACKAGES += apns-conf.xml
 # Previous-boot kernel log copy (pstore)
 PRODUCT_COPY_FILES += \
     $(LOCAL_PATH)/starkos/init/pstore-last.rc:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/init/pstore-last.rc \
-    $(LOCAL_PATH)/starkos/init/starkos-hardening.rc:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/init/starkos-hardening.rc
+    $(LOCAL_PATH)/starkos/init/starkos-hardening.rc:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/init/starkos-hardening.rc \
+    $(LOCAL_PATH)/starkos/init/starkos-usb-port.rc:$(TARGET_COPY_OUT_SYSTEM_EXT)/etc/init/starkos-usb-port.rc
 
 # Vanadium browser + system WebView + config (GrapheneOS-signed, store-updatable). Replaces Jellyfish.
 PRODUCT_PACKAGES += \

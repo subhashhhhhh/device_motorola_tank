@@ -1,0 +1,339 @@
+From afd9ec4cbc4fe8bf02728d3c92faa6e87fd6072a Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Tue, 15 Dec 2026 05:39:02 +0000
+Subject: [PATCH] StarkOS v19: Settings: native code debugging toggle, USB
+ debugging label, four USB-C port modes
+
+Ports GrapheneOS Settings 82d1a025037. Hides the AFU port mode. No data transfer becomes No data transfer (USB debugging active) while adb is enabled.
+---
+ AndroidManifest.xml                           | 17 ++++
+ res/values/strings.xml                        |  2 +
+ res/values/strings_app_exploit_protection.xml |  8 ++
+ res/xml/exploit_protection_settings.xml       | 11 +++
+ src/com/android/settings/Settings.java        |  2 +
+ .../applications/AppNativeDebugging.kt        | 94 +++++++++++++++++++
+ .../usb/UsbDefaultFragment.java               |  4 +-
+ .../usb/UsbDetailsFunctionsController.java    | 23 ++++-
+ .../core/gateway/SettingsGateway.java         |  1 +
+ .../UsbPortSecurityPrefController.java        |  6 +-
+ .../settings/spa/SettingsSpaEnvironment.kt    |  1 +
+ .../spa/app/appinfo/AppInfoSettings.kt        |  1 +
+ 12 files changed, 162 insertions(+), 8 deletions(-)
+ create mode 100644 src/com/android/settings/applications/AppNativeDebugging.kt
+
+diff --git a/AndroidManifest.xml b/AndroidManifest.xml
+index a5697a91679..1e731efb576 100644
+--- a/AndroidManifest.xml
++++ b/AndroidManifest.xml
+@@ -6401,6 +6401,23 @@
+ 
+         <!-- This is the longest AndroidManifest.xml ever. -->
+ 
++        <activity
++            android:name=".Settings$AppNativeDebuggingActivity"
++            android:permission="android.permission.WRITE_SECURE_SETTINGS"
++            android:exported="true">
++
++            <intent-filter>
++                <action android:name="android.settings.OPEN_APP_NATIVE_DEBUGGING_SETTINGS" />
++                <category android:name="android.intent.category.DEFAULT" />
++                <data android:scheme="package" />
++            </intent-filter>
++
++            <meta-data android:name="com.android.settings.FRAGMENT_CLASS"
++                android:value="com.android.settings.applications.AppNativeDebuggingFragment"/>
++            <meta-data android:name="com.android.settings.HIGHLIGHT_MENU_KEY"
++                android:value="@string/menu_key_apps"/>
++        </activity>
++
+         <activity
+             android:name=".Settings$AppManagePlayIntegrityApiActivity"
+             android:exported="true">
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index b9a246a5b03..37f7095fbaf 100644
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -11152,6 +11152,8 @@
+          select what the USB connection for this device should be used for. This choice
+          is for charging only. -->
+     <string name="usb_use_charging_only">No data transfer</string>
++    <!-- StarkOS v19: shown instead of "No data transfer" while USB debugging (adb) is enabled -->
++    <string name="usb_use_charging_only_adb_active">No data transfer (USB debugging active)</string>
+     <!-- Title of one of the choices in a dialog (with title defined in usb_use) that lets the user
+          select what the USB connection for this device should be used for. This choice
+          is for powering the other device only. -->
+diff --git a/res/values/strings_app_exploit_protection.xml b/res/values/strings_app_exploit_protection.xml
+index ea8e6e98506..aef6b60e223 100644
+--- a/res/values/strings_app_exploit_protection.xml
++++ b/res/values/strings_app_exploit_protection.xml
+@@ -65,4 +65,12 @@ Just-in-time code compilation (JIT) significantly improves the WebView performan
+ 
+ This setting doesn’t apply to preinstalled apps, WebView JIT is always disabled for the vast majority of them."
+     </string>
++
++    <string name="aep_native_debug_title">Native code debugging</string>
++    <string name="aep_native_debug_notif_toggle_title">Show notifications about blocked access attempts</string>
++    <string name="aep_native_debug_footer">
++Native code debugging (ptrace) slightly weakens the app sandbox. Some apps (most notably banking apps) use it as a tampering detection tool.
++    </string>
++    <string name="aep_native_debug_dvr_is_system_app">Native debugging is always blocked for preinstalled apps</string>
++
+ </resources>
+diff --git a/res/xml/exploit_protection_settings.xml b/res/xml/exploit_protection_settings.xml
+index be6841d018c..e292ebbe1d2 100644
+--- a/res/xml/exploit_protection_settings.xml
++++ b/res/xml/exploit_protection_settings.xml
+@@ -67,6 +67,17 @@
+             android:title="@string/aep_storage_dcl"
+             settings:controller="com.android.settings.applications.StorageDynCodeLoadingAppListPrefController" />
+ 
++        <Preference
++            android:key="aep_native_debugging"
++            android:title="@string/aep_native_debug_title"
++            android:fragment="com.android.settings.applications.AppDefaultNativeDebuggingFragment"
++            settings:controller="com.android.settings.applications.AppDefaultNativeDebuggingPrefController" />
++
++        <Preference
++            android:key="aep_native_debugging_app_list"
++            android:title="@string/aep_native_debug_title"
++            settings:controller="com.android.settings.applications.NativeDebuggingAppListPrefController" />
++
+     </PreferenceCategory>
+ 
+ </PreferenceScreen>
+diff --git a/src/com/android/settings/Settings.java b/src/com/android/settings/Settings.java
+index 22776bb3452..194bd81ec47 100644
+--- a/src/com/android/settings/Settings.java
++++ b/src/com/android/settings/Settings.java
+@@ -696,6 +696,8 @@ public class Settings extends SettingsActivity {
+ 
+     public static class AppStorageDynCodeLoadingActivity extends SettingsActivity {}
+ 
++    public static class AppNativeDebuggingActivity extends SettingsActivity {}
++
+     public static class ExploitProtectionActivity extends SettingsActivity {}
+ 
+     public static class NotificationBundlesActivity extends SettingsActivity { /* empty */ }
+diff --git a/src/com/android/settings/applications/AppNativeDebugging.kt b/src/com/android/settings/applications/AppNativeDebugging.kt
+new file mode 100644
+index 00000000000..52ab5b94c62
+--- /dev/null
++++ b/src/com/android/settings/applications/AppNativeDebugging.kt
+@@ -0,0 +1,94 @@
++package com.android.settings.applications
++
++import android.content.Context
++import android.content.pm.ApplicationInfo
++import android.ext.settings.BoolSetting
++import android.ext.settings.ExtSettings
++import android.ext.settings.app.AppSwitch
++import android.ext.settings.app.AswDenyNativeDebug
++import androidx.compose.runtime.Composable
++import androidx.compose.ui.platform.LocalContext
++import androidx.preference.PreferenceScreen
++import com.android.settings.R
++import com.android.settings.ext.AppPrefUtils
++import com.android.settings.ext.BoolSettingFragment
++import com.android.settings.ext.BoolSettingFragmentPrefController
++import com.android.settings.ext.ExtSettingControllerHelper
++import com.android.settings.spa.app.appinfo.AswPreference
++import com.android.settingslib.widget.FooterPreference
++
++object AswAdapterNativeDebugging : AswAdapter<AswDenyNativeDebug>() {
++
++    override fun getAppSwitch() = AswDenyNativeDebug.I
++
++    override fun getAswTitle(ctx: Context) = ctx.getText(R.string.aep_native_debug_title)
++
++    override fun getOnTitle(ctx: Context) = ctx.getText(R.string.aep_blocked)
++    override fun getOffTitle(ctx: Context) = ctx.getText(R.string.aep_allowed)
++
++    override fun getNotificationToggleTitle(ctx: Context) = ctx.getText(R.string.aep_native_debug_notif_toggle_title)
++
++    override fun getDetailFragmentClass() = AppNativeDebuggingFragment::class
++}
++
++@Composable
++fun AppNativeDebuggingPreference(app: ApplicationInfo) {
++    val context = LocalContext.current
++    AswPreference(context, app, AswAdapterNativeDebugging)
++}
++
++class AppNativeDebuggingFragment : AswExploitProtectionFragment<AswDenyNativeDebug>() {
++
++    override fun getAswAdapter() = AswAdapterNativeDebugging
++
++    override fun getSummaryForImmutabilityReason(ir: Int): CharSequence? {
++        val id = when (ir) {
++            AppSwitch.IR_IS_SYSTEM_APP -> R.string.aep_native_debug_dvr_is_system_app
++            else -> return null
++        }
++        return getText(id)
++    }
++
++    override fun updateFooter(fp: FooterPreference) {
++        fp.setTitle(R.string.aep_native_debug_footer)
++    }
++}
++
++class AppDefaultNativeDebuggingPrefController(ctx: Context, key: String) :
++    BoolSettingFragmentPrefController(ctx, key, ExtSettings.ALLOW_NATIVE_DEBUG_BY_DEFAULT) {
++
++    override fun getSummary(): CharSequence {
++        return resText(if (setting.get(mContext)) R.string.aep_default_summary_allowed_for_3p_apps else R.string.aep_default_summary_blocked)
++    }
++}
++
++class AppDefaultNativeDebuggingFragment : BoolSettingFragment() {
++
++    override fun getSetting(): BoolSetting {
++        invertSetting = true
++        return ExtSettings.ALLOW_NATIVE_DEBUG_BY_DEFAULT
++    }
++
++    override fun getTitle() = getText(R.string.aep_native_debug_title)
++
++    override fun getMainSwitchTitle() = getText(R.string.aep_default_main_switch_block_for_3p_apps)
++
++    override fun addExtraPrefs(screen: PreferenceScreen) {
++        AswAdapterNativeDebugging.addAppListPageLink(screen)
++    }
++
++    override fun makeFooterPref(builder: FooterPreference.Builder): FooterPreference {
++        val text = AppPrefUtils.getFooterForDefaultHardeningSetting(
++            requireContext(),
++            R.string.aep_native_debug_footer
++        )
++        return builder.setTitle(text).build()
++    }
++}
++
++class NativeDebuggingAppListPrefController(context: Context, preferenceKey: String) :
++    AswAppListPrefController(context, preferenceKey, AswAdapterNativeDebugging) {
++
++    override fun getAvailabilityStatus() = ExtSettingControllerHelper
++        .getSecondaryUserOnlySettingAvailability(mContext)
++}
+diff --git a/src/com/android/settings/connecteddevice/usb/UsbDefaultFragment.java b/src/com/android/settings/connecteddevice/usb/UsbDefaultFragment.java
+index 76dfd4295c2..4e4ad4e57dd 100644
+--- a/src/com/android/settings/connecteddevice/usb/UsbDefaultFragment.java
++++ b/src/com/android/settings/connecteddevice/usb/UsbDefaultFragment.java
+@@ -124,8 +124,8 @@ public class UsbDefaultFragment extends RadioButtonPickerFragment {
+     protected List<? extends CandidateInfo> getCandidates() {
+         List<CandidateInfo> ret = Lists.newArrayList();
+         for (final long option : UsbDetailsFunctionsController.FUNCTIONS_MAP.keySet()) {
+-            final String title = getContext().getString(
+-                    UsbDetailsFunctionsController.FUNCTIONS_MAP.get(option));
++            final CharSequence title = UsbDetailsFunctionsController.getFunctionTitle(
++                    getContext(), option, UsbDetailsFunctionsController.FUNCTIONS_MAP.get(option));
+             final String key = UsbBackend.usbFunctionsToString(option);
+ 
+             // Only show supported functions
+diff --git a/src/com/android/settings/connecteddevice/usb/UsbDetailsFunctionsController.java b/src/com/android/settings/connecteddevice/usb/UsbDetailsFunctionsController.java
+index 34dcf015978..20010eb9114 100644
+--- a/src/com/android/settings/connecteddevice/usb/UsbDetailsFunctionsController.java
++++ b/src/com/android/settings/connecteddevice/usb/UsbDetailsFunctionsController.java
+@@ -62,6 +62,18 @@ public class UsbDetailsFunctionsController extends UsbDetailsController
+         FUNCTIONS_MAP.put(UsbManager.FUNCTION_NONE, R.string.usb_use_charging_only);
+     }
+ 
++    /**
++     * StarkOS v19: "No data transfer" does not stop USB debugging (adb), so say so when it is on.
++     */
++    static CharSequence getFunctionTitle(Context context, long option, int titleId) {
++        if (option == UsbManager.FUNCTION_NONE
++                && android.provider.Settings.Global.getInt(context.getContentResolver(),
++                        android.provider.Settings.Global.ADB_ENABLED, 0) != 0) {
++            return context.getString(R.string.usb_use_charging_only_adb_active);
++        }
++        return context.getString(titleId);
++    }
++
+     @Nullable
+     private PreferenceCategory mProfilesContainer;
+     private TetheringManager mTetheringManager;
+@@ -117,6 +129,11 @@ public class UsbDetailsFunctionsController extends UsbDetailsController
+ 
+     /** Gets a switch preference for the particular option, creating it if needed. */
+     private RestrictedSelectorWithWidgetPreference getProfilePreference(String key, int titleId) {
++        return getProfilePreference(key, titleId, null);
++    }
++
++    private RestrictedSelectorWithWidgetPreference getProfilePreference(String key, int titleId,
++            @Nullable CharSequence title) {
+         RestrictedSelectorWithWidgetPreference pref =
+                 requireNonNull(mProfilesContainer).findPreference(key);
+         if (pref == null) {
+@@ -124,7 +141,7 @@ public class UsbDetailsFunctionsController extends UsbDetailsController
+                     new RestrictedSelectorWithWidgetPreference(
+                             requireNonNull(mProfilesContainer).getContext());
+             pref.setKey(key);
+-            pref.setTitle(titleId);
++            pref.setTitle(title != null ? title : mContext.getString(titleId));
+             pref.setSingleLineTitle(false);
+             pref.setOnClickListener(this);
+             requireNonNull(mProfilesContainer).addPreference(pref);
+@@ -174,7 +191,9 @@ public class UsbDetailsFunctionsController extends UsbDetailsController
+         RestrictedSelectorWithWidgetPreference pref;
+         for (long option : FUNCTIONS_MAP.keySet()) {
+             int title = FUNCTIONS_MAP.get(option);
+-            pref = getProfilePreference(UsbBackend.usbFunctionsToString(option), title);
++            final CharSequence titleText = getFunctionTitle(mContext, option, title);
++            pref = getProfilePreference(UsbBackend.usbFunctionsToString(option), title, titleText);
++            pref.setTitle(titleText);
+             checkUserRestrictions(option, pref);
+             // Only show supported options
+             if (mUsbBackend.areFunctionsSupported(option)) {
+diff --git a/src/com/android/settings/core/gateway/SettingsGateway.java b/src/com/android/settings/core/gateway/SettingsGateway.java
+index eee5d391308..e10837851e3 100644
+--- a/src/com/android/settings/core/gateway/SettingsGateway.java
++++ b/src/com/android/settings/core/gateway/SettingsGateway.java
+@@ -244,6 +244,7 @@ public class SettingsGateway {
+             com.android.settings.applications.AppClipboardReadFragment.class.getName(),
+             com.android.settings.applications.AppMemoryDynCodeLoadingFragment.class.getName(),
+             com.android.settings.applications.AppStorageDynCodeLoadingFragment.class.getName(),
++            com.android.settings.applications.AppNativeDebuggingFragment.class.getName(),
+             com.android.settings.safetycenter.ExploitProtectionFragment.class.getName(),
+             AdvancedConnectedDeviceDashboardFragment.class.getName(),
+             CreateShortcut.class.getName(),
+diff --git a/src/com/android/settings/security/UsbPortSecurityPrefController.java b/src/com/android/settings/security/UsbPortSecurityPrefController.java
+index 557f73cc838..b26a4ed2a8e 100644
+--- a/src/com/android/settings/security/UsbPortSecurityPrefController.java
++++ b/src/com/android/settings/security/UsbPortSecurityPrefController.java
+@@ -62,10 +62,8 @@ public class UsbPortSecurityPrefController extends IntSettingPrefController {
+         entries.add(title, summary,
+                 UsbPortSecurity.MODE_CHARGING_ONLY_WHEN_LOCKED);
+ 
+-        CharSequence titleAfu = res.getText(R.string.usbc_port_charging_only_when_locked_afu_title);
+-        String summaryAfu = res.getString(R.string.usbc_port_charging_only_when_locked_afu_summary, title);
+-        entries.add(titleAfu, summaryAfu,
+-                UsbPortSecurity.MODE_CHARGING_ONLY_WHEN_LOCKED_AFU);
++        // StarkOS v19: the "except after first unlock" mode is not offered, the four modes are
++        // Off / Charging-only / Charging-only when locked (default) / On
+ 
+         entries.add(R.string.usbc_port_on_title, R.string.usbc_port_on_summary,
+                 UsbPortSecurity.MODE_ALL_PORTS_ENABLED);
+diff --git a/src/com/android/settings/spa/SettingsSpaEnvironment.kt b/src/com/android/settings/spa/SettingsSpaEnvironment.kt
+index 0b89c71aa90..a98c7ed765a 100644
+--- a/src/com/android/settings/spa/SettingsSpaEnvironment.kt
++++ b/src/com/android/settings/spa/SettingsSpaEnvironment.kt
+@@ -152,6 +152,7 @@ open class SettingsSpaEnvironment(context: Context) : SpaEnvironment(context) {
+                     com.android.settings.applications.AswAdapterWebViewDynCodeLoading.makeAppListPageProvider(),
+                     com.android.settings.applications.AswAdapterMemoryDynCodeLoading.makeAppListPageProvider(),
+                     com.android.settings.applications.AswAdapterStorageDynCodeLoading.makeAppListPageProvider(),
++                    com.android.settings.applications.AswAdapterNativeDebugging.makeAppListPageProvider(),
+                 )
+             )
+ 
+diff --git a/src/com/android/settings/spa/app/appinfo/AppInfoSettings.kt b/src/com/android/settings/spa/app/appinfo/AppInfoSettings.kt
+index 70acaade584..4ad2aeea443 100644
+--- a/src/com/android/settings/spa/app/appinfo/AppInfoSettings.kt
++++ b/src/com/android/settings/spa/app/appinfo/AppInfoSettings.kt
+@@ -231,6 +231,7 @@ private fun AppInfoSettings(packageInfoPresenter: PackageInfoPresenter) {
+             com.android.settings.applications.AppWebViewDynCodeLoadingPreference(app)
+             com.android.settings.applications.AppMemoryDynCodeLoadingPreference(app)
+             com.android.settings.applications.AppStorageDynCodeLoadingPreference(app)
++            com.android.settings.applications.AppNativeDebuggingPreference(app)
+         }
+ 
+         Category(title = stringResource(R.string.app_install_details_group_title)) {

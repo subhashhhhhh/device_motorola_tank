@@ -1,0 +1,66 @@
+From 67c5bc58fc53f1c0041425463aa3040410e53fc8 Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Tue, 15 Dec 2026 05:33:03 +0000
+Subject: [PATCH 1/5] StarkOS v19: USB port security: GrapheneOS fixup! add
+ setting for USB port security state
+
+Cherry-picked from GrapheneOS platform_frameworks_base bb566619be0c.
+---
+ .../policy/keyguard/UsbPortSecurityHooks.java       | 13 +++++++++++--
+ .../android/server/usb/hal/port/UsbPortAidl.java    |  5 +++--
+ 2 files changed, 14 insertions(+), 4 deletions(-)
+
+diff --git a/services/core/java/com/android/server/policy/keyguard/UsbPortSecurityHooks.java b/services/core/java/com/android/server/policy/keyguard/UsbPortSecurityHooks.java
+index 1966deeb823a..c79a8a23ae7b 100644
+--- a/services/core/java/com/android/server/policy/keyguard/UsbPortSecurityHooks.java
++++ b/services/core/java/com/android/server/policy/keyguard/UsbPortSecurityHooks.java
+@@ -14,6 +14,7 @@ import android.os.Binder;
+ import android.os.Handler;
+ import android.os.HandlerThread;
+ import android.os.Process;
++import android.os.RemoteException;
+ import android.os.SystemProperties;
+ import android.os.UserHandle;
+ import android.util.ArraySet;
+@@ -135,7 +136,8 @@ public class UsbPortSecurityHooks {
+     private ArraySet<String> halDisabledPorts = new ArraySet<>();
+ 
+     // implementation of the standard android.hardware.usb.IUsb.enableUsbDataSignal() API
+-    public static boolean onHalEnableUsbDataSignal(String portName, boolean enable) {
++    public static boolean onHalEnableUsbDataSignal(String portName, boolean enable,
++            android.hardware.usb.IUsbOperationInternal callback) {
+         if (!isSupported()) {
+             return false;
+         }
+@@ -145,7 +147,14 @@ public class UsbPortSecurityHooks {
+             throw new IllegalStateException("UsbPortSecurityHooks is not initialized");
+         }
+ 
+-        INSTANCE.handler.post(() -> INSTANCE.onHalEnableUsbDataSignalInner(portName, enable));
++        INSTANCE.handler.post(() -> {
++            INSTANCE.onHalEnableUsbDataSignalInner(portName, enable);
++            try {
++                callback.onOperationComplete(android.hardware.usb.UsbOperationInternal.USB_OPERATION_SUCCESS);
++            } catch (RemoteException e) {
++                Slog.w(TAG, "onHalEnableUsbDataSignal", e);
++            }
++        });
+         return true;
+     }
+ 
+diff --git a/services/usb/java/com/android/server/usb/hal/port/UsbPortAidl.java b/services/usb/java/com/android/server/usb/hal/port/UsbPortAidl.java
+index bb1788be744d..3427785719ca 100644
+--- a/services/usb/java/com/android/server/usb/hal/port/UsbPortAidl.java
++++ b/services/usb/java/com/android/server/usb/hal/port/UsbPortAidl.java
+@@ -365,8 +365,9 @@ public final class UsbPortAidl implements UsbPortHal {
+         synchronized (mLock) {
+             try {
+                 if (com.android.server.policy.keyguard.UsbPortSecurityHooks
+-                        .onHalEnableUsbDataSignal(portName, enable)) {
+-                    callback.onOperationComplete(USB_OPERATION_SUCCESS);
++                        .onHalEnableUsbDataSignal(portName, enable, callback)) {
++                    // returning true signifies that the caller has to call
++                    // callback.waitForOperationComplete() before calling callback.getStatus()
+                     return true;
+                 }
+ 

@@ -1,0 +1,114 @@
+From 1ad50aa4d7b25ef526f30dd33e956bd6216a8f31 Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Tue, 15 Dec 2026 05:35:43 +0000
+Subject: [PATCH 4/5] StarkOS v19: USB port security: gadget-side re-assert,
+ lockdown hook for duress finger
+
+UsbPortSecurityHooks.onLockdown() forces charging-only (immediate) in the when-locked modes; USB_STATE receiver re-asserts the gadget block after gadget HAL rebinds.
+---
+ .../fingerprint/DuressFingerprint.java        |  2 +
+ .../policy/keyguard/UsbPortSecurityHooks.java | 69 +++++++++++++++++++
+ 2 files changed, 71 insertions(+)
+
+diff --git a/services/core/java/com/android/server/biometrics/sensors/fingerprint/DuressFingerprint.java b/services/core/java/com/android/server/biometrics/sensors/fingerprint/DuressFingerprint.java
+index add595d25fde..2759e54b02e6 100644
+--- a/services/core/java/com/android/server/biometrics/sensors/fingerprint/DuressFingerprint.java
++++ b/services/core/java/com/android/server/biometrics/sensors/fingerprint/DuressFingerprint.java
+@@ -41,6 +41,8 @@ public final class DuressFingerprint {
+ 
+     /** Same as the power menu Lockdown action (GlobalActionsDialogLite.LockDownAction). */
+     public static void triggerLockdown(Context context) {
++        // StarkOS v19: lockdown behaves as locked for USB-C port control, immediately
++        com.android.server.policy.keyguard.UsbPortSecurityHooks.onLockdown(context);
+         BackgroundThread.getHandler().post(() -> {
+             try {
+                 new LockPatternUtils(context).requireStrongAuth(
+diff --git a/services/core/java/com/android/server/policy/keyguard/UsbPortSecurityHooks.java b/services/core/java/com/android/server/policy/keyguard/UsbPortSecurityHooks.java
+index c79a8a23ae7b..94c00bfa907f 100644
+--- a/services/core/java/com/android/server/policy/keyguard/UsbPortSecurityHooks.java
++++ b/services/core/java/com/android/server/policy/keyguard/UsbPortSecurityHooks.java
+@@ -100,6 +100,71 @@ public class UsbPortSecurityHooks {
+             pendingCallbacks.clear();
+         }
+         i.registerPortChangeReceiver();
++        i.registerUsbStateReceiver();
++    }
++
++    // StarkOS v19: the USB gadget HAL rebinds the gadget (and with it the D+ pull-up) whenever the
++    // USB functions change, which would silently undo the gadget-side block that init applies for
++    // the "ports_disabled" and "charging-only_immediate" states. Re-assert the state when the
++    // gadget reports a connection while one of these states is active.
++    private void registerUsbStateReceiver() {
++        var receiver = new BroadcastReceiver() {
++            @Override
++            public void onReceive(Context context, Intent intent) {
++                if (!intent.getBooleanExtra(UsbManager.USB_CONNECTED, false)) {
++                    return;
++                }
++                String state = currentPortState;
++                if (PortSecurityState.PORTS_DISABLED.equals(state)
++                        || PortSecurityState.CHARGING_ONLY_IMMEDIATE.equals(state)) {
++                    Slog.w(TAG, "gadget connected while state is " + state + ", re-asserting");
++                    handler.postDelayed(() -> {
++                        if (state.equals(currentPortState)) {
++                            reassertPortState(state);
++                        }
++                    }, 300);
++                }
++            }
++        };
++        context.registerReceiver(receiver, new IntentFilter(UsbManager.ACTION_USB_STATE),
++                null, handler);
++    }
++
++    private void reassertPortState(String state) {
++        try {
++            // init triggers are edge-like per property write, force a distinct value first
++            SystemProperties.set("sys.port_security_mode", "reassert");
++            SystemProperties.set("sys.port_security_mode", state);
++        } catch (RuntimeException e) {
++            showErrorNotif(context, Log.getStackTraceString(e));
++        }
++    }
++
++    /**
++     * StarkOS v19: lockdown (power menu, duress finger) behaves as "locked" and also cuts USB data
++     * connections that are already established. Only applies to the "when locked" modes, the other
++     * modes are either already restrictive or an explicit user choice.
++     */
++    public static void onLockdown(Context ctx) {
++        if (!isSupported(ctx)) {
++            return;
++        }
++        UsbPortSecurityHooks instance;
++        synchronized (pendingCallbacks) {
++            instance = INSTANCE;
++            if (instance == null) {
++                pendingCallbacks.add(() -> onLockdown(ctx));
++                return;
++            }
++        }
++        instance.handler.post(() -> {
++            int setting = UsbPortSecurity.MODE_SETTING.get();
++            if (setting == UsbPortSecurity.MODE_CHARGING_ONLY_WHEN_LOCKED
++                    || setting == UsbPortSecurity.MODE_CHARGING_ONLY_WHEN_LOCKED_AFU) {
++                Slog.d(TAG, "lockdown: forcing CHARGING_ONLY_IMMEDIATE");
++                instance.setSecurityStateForAllPorts(PortSecurityState.CHARGING_ONLY_IMMEDIATE);
++            }
++        });
+     }
+ 
+     void registerPortChangeReceiver() {
+@@ -316,8 +381,12 @@ public class UsbPortSecurityHooks {
+         setSecurityStateForAllPortsInner(context, state);
+     }
+ 
++    // StarkOS v19: last state written to sys.port_security_mode, used to re-assert the gadget block
++    private static volatile String currentPortState;
++
+     private static void setSecurityStateForAllPortsInner(Context ctx, String state) {
+         Slog.d(TAG, "setSecurityStateForAllPorts: " + state);
++        currentPortState = state;
+ 
+         setDenyNewUsb2(ctx, !state.equals(PortSecurityState.PORTS_ENABLED));
+ 
