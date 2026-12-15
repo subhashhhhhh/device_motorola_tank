@@ -1,0 +1,52 @@
+From 0e01f8977c226d9175b59e359f55352ff1d44311 Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Tue, 15 Dec 2026 03:03:31 +0000
+Subject: [PATCH] StarkOS v18: health HAL: cache charging state for write-only
+ charging nodes
+
+---
+ health/aidl/default/ChargingControl.cpp | 8 ++++++--
+ health/aidl/default/ChargingControl.h   | 1 +
+ 2 files changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/health/aidl/default/ChargingControl.cpp b/health/aidl/default/ChargingControl.cpp
+index 6865376..dca412d 100644
+--- a/health/aidl/default/ChargingControl.cpp
++++ b/health/aidl/default/ChargingControl.cpp
+@@ -139,8 +139,11 @@ ChargingControl::ChargingControl()
+ ndk::ScopedAStatus ChargingControl::getChargingEnabled(bool* _aidl_return) {
+     std::string content;
+     if (!android::base::ReadFileToString(mChargingEnabledNode->path, &content, true)) {
+-        LOG(ERROR) << "Failed to read current charging enabled value";
+-        return ndk::ScopedAStatus::fromExceptionCode(EX_UNSUPPORTED_OPERATION);
++        // StarkOS v18: some nodes (tank force_charging_disable) are write-only. Report the last
++        // value this HAL wrote (initially: charging enabled).
++        LOG(WARNING) << "Node is not readable, returning cached charging state: " << mCachedChargingEnabled;
++        *_aidl_return = mCachedChargingEnabled;
++        return ndk::ScopedAStatus::ok();
+     }
+ 
+     content = android::base::Trim(content);
+@@ -165,6 +168,7 @@ ndk::ScopedAStatus ChargingControl::setChargingEnabled(bool enabled) {
+         return ndk::ScopedAStatus::fromExceptionCode(EX_UNSUPPORTED_OPERATION);
+     }
+ 
++    mCachedChargingEnabled = enabled;
+     return ndk::ScopedAStatus::ok();
+ }
+ #else
+diff --git a/health/aidl/default/ChargingControl.h b/health/aidl/default/ChargingControl.h
+index ca2dabf..5bf86f9 100644
+--- a/health/aidl/default/ChargingControl.h
++++ b/health/aidl/default/ChargingControl.h
+@@ -47,6 +47,7 @@ struct ChargingControl : public BnChargingControl {
+     [[maybe_unused]] const ChargingEnabledNode* mChargingEnabledNode;
+     [[maybe_unused]] const std::string* mChargingDeadlineNode;
+     [[maybe_unused]] const ChargingLimitNode* mChargingLimitNode;
++    [[maybe_unused]] bool mCachedChargingEnabled = true;
+ };
+ 
+ }  // namespace health
+-- 
+2.43.0
+

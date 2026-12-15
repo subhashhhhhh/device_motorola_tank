@@ -1,0 +1,74 @@
+From a9a91e88d568e34dcc892e5260cdf2e267c8af52 Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Tue, 15 Dec 2026 03:09:07 +0000
+Subject: [PATCH] StarkOS v18: telephony: allow SYSTEM_UID eUICC resetMemory
+ with IS_FOR_DURESS_WIPE flag (GrapheneOS c16c6b59660b, 3abb92a1671b)
+
+---
+ .../telephony/euicc/EuiccCardController.java  | 34 +++++++++++++------
+ 1 file changed, 23 insertions(+), 11 deletions(-)
+
+diff --git a/src/java/com/android/internal/telephony/euicc/EuiccCardController.java b/src/java/com/android/internal/telephony/euicc/EuiccCardController.java
+index 4918b02..a1c063b 100644
+--- a/src/java/com/android/internal/telephony/euicc/EuiccCardController.java
++++ b/src/java/com/android/internal/telephony/euicc/EuiccCardController.java
+@@ -31,6 +31,7 @@ import android.content.pm.PackageManager;
+ import android.os.Binder;
+ import android.os.Build;
+ import android.os.Handler;
++import android.os.Process;
+ import android.os.RemoteException;
+ import android.os.SystemProperties;
+ import android.preference.PreferenceManager;
+@@ -713,16 +714,21 @@ public class EuiccCardController extends IEuiccCardController.Stub {
+ 
+     @Override
+     public void resetMemory(String callingPackage, String cardId,
+-            @EuiccCardManager.ResetOption int options, IResetMemoryCallback callback) {
+-        try {
+-            checkCallingPackage(callingPackage);
+-        } catch (SecurityException se) {
++            @EuiccCardManager.ResetOption int options, IResetMemoryCallback callback, int flags) {
++        if (Binder.getCallingUid() != Process.SYSTEM_UID) {
++            if (flags != 0) {
++                throw new SecurityException("only SYSTEM_UID is allowed to use flags");
++            }
+             try {
+-                callback.onComplete(EuiccCardManager.RESULT_CALLER_NOT_ALLOWED);
+-            } catch (RemoteException re) {
+-                loge("callback onComplete failure after checkCallingPackage.", re);
++                checkCallingPackage(callingPackage);
++            } catch (SecurityException se) {
++                try {
++                    callback.onComplete(EuiccCardManager.RESULT_CALLER_NOT_ALLOWED);
++                } catch (RemoteException re) {
++                    loge("callback onComplete failure after checkCallingPackage.", re);
++                }
++                return;
+             }
+-            return;
+         }
+ 
+         enforceTelephonyFeatureWithException(callingPackage, "resetMemory");
+@@ -740,9 +746,15 @@ public class EuiccCardController extends IEuiccCardController.Stub {
+         AsyncResultCallback<Void> cardCb = new AsyncResultCallback<Void>() {
+             @Override
+             public void onResult(Void result) {
+-                Log.i(TAG, "Request subscription info list refresh after reset memory.");
+-                SubscriptionManagerService.getInstance().updateEmbeddedSubscriptions(
+-                        List.of(mUiccController.convertToPublicCardId(cardId)), null);
++                if ((flags & EuiccCardManager.RESET_FLAG_IS_FOR_DURESS_WIPE) == 0) {
++                    // if eUICC LPA is present, then updateEmbeddedSubscriptions() notifies it
++                    // to send eSIM removal notification to the carrier, which is undesirable
++                    // when a duress wipe is being performed
++                    Log.i(TAG, "Request subscription info list refresh after reset memory.");
++                    SubscriptionManagerService.getInstance().updateEmbeddedSubscriptions(
++                            List.of(mUiccController.convertToPublicCardId(cardId)), null);
++                }
++
+                 try {
+                     callback.onComplete(EuiccCardManager.RESULT_OK);
+                 } catch (RemoteException exception) {
+-- 
+2.43.0
+

@@ -1,0 +1,106 @@
+From 554afd0eee23f0798d41f0498ce5f04de9938a8b Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Tue, 15 Dec 2026 03:06:28 +0000
+Subject: [PATCH 1/3] StarkOS v18: Settings: Battery: Pause charging toggle
+
+---
+ res/values/strings_starkos_v18.xml            |  5 ++
+ res/xml/power_usage_summary.xml               |  7 +++
+ .../PauseChargingPreferenceController.java    | 55 +++++++++++++++++++
+ 3 files changed, 67 insertions(+)
+ create mode 100644 res/values/strings_starkos_v18.xml
+ create mode 100644 src/com/android/settings/health/PauseChargingPreferenceController.java
+
+diff --git a/res/values/strings_starkos_v18.xml b/res/values/strings_starkos_v18.xml
+new file mode 100644
+index 00000000000..884c3fcfc76
+--- /dev/null
++++ b/res/values/strings_starkos_v18.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="pause_charging_title">Pause charging</string>
++    <string name="pause_charging_summary">Stop charging while plugged in; the charger powers the phone. Turns off by itself when unplugged or at 20%.</string>
++</resources>
+diff --git a/res/xml/power_usage_summary.xml b/res/xml/power_usage_summary.xml
+index 4484ecda913..63500ece07f 100644
+--- a/res/xml/power_usage_summary.xml
++++ b/res/xml/power_usage_summary.xml
+@@ -91,6 +91,13 @@
+         android:fragment="com.android.settings.health.ChargingControlSettings"
+         settings:controller="com.android.settings.health.ChargingControlPreferenceController" />
+ 
++    <!-- StarkOS: pause charging (bypass) -->
++    <SwitchPreferenceCompat
++        android:key="pause_charging"
++        android:title="@string/pause_charging_title"
++        android:summary="@string/pause_charging_summary"
++        settings:controller="com.android.settings.health.PauseChargingPreferenceController" />
++
+     <!-- Charging speed -->
+     <ListPreference
+         android:entries="@*android:array/charging_speed_entries"
+diff --git a/src/com/android/settings/health/PauseChargingPreferenceController.java b/src/com/android/settings/health/PauseChargingPreferenceController.java
+new file mode 100644
+index 00000000000..7fc968764a9
+--- /dev/null
++++ b/src/com/android/settings/health/PauseChargingPreferenceController.java
+@@ -0,0 +1,55 @@
++/*
++ * Copyright (C) 2026 StarkOS
++ *
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.health;
++
++import android.content.Context;
++import android.os.ServiceManager;
++import android.os.UserHandle;
++import android.provider.Settings;
++
++import com.android.settings.core.TogglePreferenceController;
++
++/**
++ * Manual "Pause charging" (bypass). Only writes the setting; the health charging control service
++ * in system_server owns the HAL, resets this on unplug and at the 20% floor.
++ */
++public class PauseChargingPreferenceController extends TogglePreferenceController {
++
++    public static final String KEY = "pause_charging";
++
++    public PauseChargingPreferenceController(Context context, String key) {
++        super(context, key);
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        return ServiceManager.getService("lineagehealth") != null
++                ? AVAILABLE : UNSUPPORTED_ON_DEVICE;
++    }
++
++    @Override
++    public boolean isChecked() {
++        return Settings.Secure.getIntForUser(mContext.getContentResolver(),
++                Settings.Secure.STARKOS_CHARGING_PAUSED, 0, UserHandle.USER_SYSTEM) != 0;
++    }
++
++    @Override
++    public boolean setChecked(boolean isChecked) {
++        return Settings.Secure.putIntForUser(mContext.getContentResolver(),
++                Settings.Secure.STARKOS_CHARGING_PAUSED, isChecked ? 1 : 0, UserHandle.USER_SYSTEM);
++    }
++
++    @Override
++    public boolean isSliceable() {
++        return false;
++    }
++
++    @Override
++    public int getSliceHighlightMenuRes() {
++        return NO_RES;
++    }
++}
+-- 
+2.43.0
+

@@ -1,0 +1,493 @@
+From 797729b9f58e58aecd583c64bd49dc33e4752e56 Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Tue, 15 Dec 2026 03:06:28 +0000
+Subject: [PATCH 1/3] StarkOS v18: charging: Pause charging (bypass), owned by
+ the health charging control service, QS tile
+
+---
+ core/java/android/provider/Settings.java      |  17 ++
+ .../validators/SecureSettingsValidators.java  |   2 +
+ .../res/drawable/ic_qs_pause_charging.xml     |  10 +
+ packages/SystemUI/res/values/config.xml       |   2 +-
+ .../SystemUI/res/values/voltage_strings.xml   |   3 +
+ .../qs/dagger/voltage/VoltageModule.kt        |  22 +++
+ .../systemui/qs/tiles/PauseChargingTile.java  | 173 ++++++++++++++++++
+ .../health/ChargingControlController.java     | 107 ++++++++++-
+ 8 files changed, 334 insertions(+), 2 deletions(-)
+ create mode 100644 packages/SystemUI/res/drawable/ic_qs_pause_charging.xml
+ create mode 100644 packages/SystemUI/src/com/android/systemui/qs/tiles/PauseChargingTile.java
+
+diff --git a/core/java/android/provider/Settings.java b/core/java/android/provider/Settings.java
+index 9c1408bff009..5269fced719c 100644
+--- a/core/java/android/provider/Settings.java
++++ b/core/java/android/provider/Settings.java
+@@ -14874,6 +14874,23 @@ public final class Settings {
+                 readWrite = {KnownSystemPackage.SETTINGS, KnownSystemPackage.SYSTEM_UI})
+         public static final String TRACKER_SHIELD_ENABLED = "tracker_shield_enabled";
+ 
++        /**
++         * StarkOS: charging is paused by the user (bypass: USB powers the device, battery idle).
++         * Always stored for the system user. Reset to 0 on unplug or when the battery hits 20%.
++         * @hide
++         */
++        @Protected(read = {KnownSystemPackage.SETTINGS, KnownSystemPackage.SYSTEM_UI},
++                readWrite = {KnownSystemPackage.SETTINGS, KnownSystemPackage.SYSTEM_UI})
++        public static final String STARKOS_CHARGING_PAUSED = "starkos_charging_paused";
++
++        /**
++         * StarkOS: fingerId of the enrolled fingerprint that triggers lockdown instead of unlock,
++         * 0 if unset (feature off). Per user.
++         * @hide
++         */
++        @Protected(readWrite = KnownSystemPackage.SETTINGS)
++        public static final String STARKOS_DURESS_FINGERPRINT_ID = "starkos_duress_fingerprint_id";
++
+         /** @hide */
+         @Protected(read = KnownSystemPackage.SETTINGS, readWrite = KnownSystemPackage.SETTINGS)
+         public static final String TRACKER_SHIELD_DEFAULT_PROFILE = "tracker_shield_default_profile";
+diff --git a/packages/SettingsProvider/src/android/provider/settings/validators/SecureSettingsValidators.java b/packages/SettingsProvider/src/android/provider/settings/validators/SecureSettingsValidators.java
+index 36d478874643..49e4ddd25cd0 100644
+--- a/packages/SettingsProvider/src/android/provider/settings/validators/SecureSettingsValidators.java
++++ b/packages/SettingsProvider/src/android/provider/settings/validators/SecureSettingsValidators.java
+@@ -566,6 +566,8 @@ public class SecureSettingsValidators {
+         VALIDATORS.put(Secure.SWAP_CAPACITIVE_KEYS, BOOLEAN_VALIDATOR);
+         VALIDATORS.put(Secure.HIDE_APPLIST, ANY_STRING_VALIDATOR);
+         VALIDATORS.put(Secure.TRACKER_SHIELD_ENABLED, BOOLEAN_VALIDATOR);
++        VALIDATORS.put(Secure.STARKOS_CHARGING_PAUSED, BOOLEAN_VALIDATOR);
++        VALIDATORS.put(Secure.STARKOS_DURESS_FINGERPRINT_ID, NON_NEGATIVE_INTEGER_VALIDATOR);
+         VALIDATORS.put(Secure.TRACKER_SHIELD_DEFAULT_PROFILE,
+                 new DiscreteValueValidator(new String[] {"0", "1", "2", "3"}));
+         VALIDATORS.put(Secure.TRACKER_SHIELD_OBSERVE_ONLY, BOOLEAN_VALIDATOR);
+diff --git a/packages/SystemUI/res/drawable/ic_qs_pause_charging.xml b/packages/SystemUI/res/drawable/ic_qs_pause_charging.xml
+new file mode 100644
+index 000000000000..973462ef8852
+--- /dev/null
++++ b/packages/SystemUI/res/drawable/ic_qs_pause_charging.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:fillColor="#ffffff"
++        android:pathData="M15.67,4H14V2h-4v2H8.33C7.6,4 7,4.6 7,5.33v15.33C7,21.4 7.6,22 8.33,22h7.33c0.74,0 1.34,-0.6 1.34,-1.33V5.33C17,4.6 16.4,4 15.67,4zM11,20v-5.5H9L13,7v5.5h2L11,20z" />
++</vector>
+diff --git a/packages/SystemUI/res/values/config.xml b/packages/SystemUI/res/values/config.xml
+index f46ec8ac0ac7..3b194346d976 100644
+--- a/packages/SystemUI/res/values/config.xml
++++ b/packages/SystemUI/res/values/config.xml
+@@ -107,7 +107,7 @@
+ 
+     <!-- Tiles native to System UI. Order should match "quick_settings_tiles_default" -->
+     <string name="quick_settings_tiles_stock" translatable="false">
+-        internet,wifi,bt,flashlight,dnd,modes_dnd,alarm,airplane,controls,wallet,rotation,battery,cast,screenrecord,mictoggle,cameratoggle,location,nfc,hotspot,inversion,saver,dark,work,night,reverse,reduce_brightness,qr_code_scanner,onehanded,color_correction,dream,font_scaling,record_issue,hearing_devices,notes,desktopeffects,cell,refresh_rate,heads_up,sync,ambient_display,sound,usb_tether,aod,caffeine,cpuinfo,fpsinfo,vpn_tethering,compass,vpn,volume_panel,screenshot,powershare,sleep_mode,dataswitch,volume,notif_supress,animation_scale,nirvana,smartpixels,dns,tracker_shield
++        internet,wifi,bt,flashlight,dnd,modes_dnd,alarm,airplane,controls,wallet,rotation,battery,cast,screenrecord,mictoggle,cameratoggle,location,nfc,hotspot,inversion,saver,dark,work,night,reverse,reduce_brightness,qr_code_scanner,onehanded,color_correction,dream,font_scaling,record_issue,hearing_devices,notes,desktopeffects,cell,refresh_rate,heads_up,sync,ambient_display,sound,usb_tether,aod,caffeine,cpuinfo,fpsinfo,vpn_tethering,compass,vpn,volume_panel,screenshot,powershare,sleep_mode,dataswitch,volume,notif_supress,animation_scale,nirvana,smartpixels,dns,tracker_shield,pause_charging
+     </string>
+ 
+     <!-- The tiles to display in QuickSettings -->
+diff --git a/packages/SystemUI/res/values/voltage_strings.xml b/packages/SystemUI/res/values/voltage_strings.xml
+index df02ff23cf7b..8bd776705aa4 100644
+--- a/packages/SystemUI/res/values/voltage_strings.xml
++++ b/packages/SystemUI/res/values/voltage_strings.xml
+@@ -315,4 +315,7 @@
+ 
+     <!-- Custom volume panel -->
+     <string name="volume_dialog_thin_bar">Volume. Tap to show the volume controls.</string>
++    <string name="quick_settings_pause_charging_label">Pause charging</string>
++    <string name="quick_settings_pause_charging_on">Charging paused</string>
++    <string name="quick_settings_pause_charging_unplugged">Plug in to use</string>
+ </resources>
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/dagger/voltage/VoltageModule.kt b/packages/SystemUI/src/com/android/systemui/qs/dagger/voltage/VoltageModule.kt
+index e11914f77ef6..391fc3f292e6 100644
+--- a/packages/SystemUI/src/com/android/systemui/qs/dagger/voltage/VoltageModule.kt
++++ b/packages/SystemUI/src/com/android/systemui/qs/dagger/voltage/VoltageModule.kt
+@@ -23,6 +23,7 @@ import com.android.systemui.qs.tileimpl.QSTileImpl
+ import com.android.systemui.qs.tiles.RefreshRateTile
+ import com.android.systemui.qs.tiles.HeadsUpTile
+ import com.android.systemui.qs.tiles.PowerShareTile
++import com.android.systemui.qs.tiles.PauseChargingTile
+ import com.android.systemui.qs.tiles.SyncTile
+ import com.android.systemui.qs.tiles.CPUInfoTile
+ import com.android.systemui.qs.tiles.DataSwitchTile
+@@ -104,6 +105,12 @@ interface VoltageModule {
+     @StringKey(PowerShareTile.TILE_SPEC)
+     fun bindPowerShareTile(powerShareTile: PowerShareTile): QSTileImpl<*>
+ 
++    /** Inject PauseChargingTile into tileMap in QSModule */
++    @Binds
++    @IntoMap
++    @StringKey(PauseChargingTile.TILE_SPEC)
++    fun bindPauseChargingTile(pauseChargingTile: PauseChargingTile): QSTileImpl<*>
++
+     /** Inject SleepModeTile into tileMap in QSModule */
+     @Binds
+     @IntoMap
+@@ -390,6 +397,21 @@ interface VoltageModule {
+             )
+         }
+ 
++       @Provides
++        @IntoMap
++        @StringKey(PauseChargingTile.TILE_SPEC)
++        fun providePauseChargingConfig(uiEventLogger: QsEventLogger): QSTileConfig {
++            return QSTileConfig(
++                tileSpec = TileSpec.create(PauseChargingTile.TILE_SPEC),
++                uiConfig = QSTileUIConfig.Resource(
++                    iconRes = R.drawable.ic_qs_pause_charging,
++                    labelRes = R.string.quick_settings_pause_charging_label
++                ),
++                instanceId = uiEventLogger.getNewInstanceId(),
++                category = TileCategory.UTILITIES
++            )
++        }
++
+        @Provides
+         @IntoMap
+         @StringKey(SleepModeTile.TILE_SPEC)
+diff --git a/packages/SystemUI/src/com/android/systemui/qs/tiles/PauseChargingTile.java b/packages/SystemUI/src/com/android/systemui/qs/tiles/PauseChargingTile.java
+new file mode 100644
+index 000000000000..9c56bfdd6a06
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/qs/tiles/PauseChargingTile.java
+@@ -0,0 +1,173 @@
++/*
++ * Copyright (C) 2026 StarkOS
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.systemui.qs.tiles;
++
++import static com.android.internal.logging.MetricsLogger.VIEW_UNKNOWN;
++
++import android.content.Intent;
++import android.os.Handler;
++import android.os.Looper;
++import android.os.ServiceManager;
++import android.os.UserHandle;
++import android.provider.Settings;
++import android.service.quicksettings.Tile;
++import android.widget.Switch;
++
++import androidx.annotation.Nullable;
++
++import com.android.internal.logging.MetricsLogger;
++import com.android.systemui.animation.Expandable;
++import com.android.systemui.dagger.qualifiers.Background;
++import com.android.systemui.dagger.qualifiers.Main;
++import com.android.systemui.plugins.ActivityStarter;
++import com.android.systemui.plugins.FalsingManager;
++import com.android.systemui.plugins.qs.QSTile.BooleanState;
++import com.android.systemui.plugins.statusbar.StatusBarStateController;
++import com.android.systemui.qs.QSHost;
++import com.android.systemui.qs.QsEventLogger;
++import com.android.systemui.qs.logging.QSLogger;
++import com.android.systemui.qs.tileimpl.QSTileImpl;
++import com.android.systemui.res.R;
++import com.android.systemui.statusbar.policy.BatteryController;
++import com.android.systemui.util.settings.SecureSettings;
++import com.android.systemui.util.settings.SettingObserver;
++
++import javax.inject.Inject;
++
++/**
++ * Manual "Pause charging" (bypass). The state lives in Settings.Secure.STARKOS_CHARGING_PAUSED
++ * and is owned by the health charging control service in system_server, which resets it on
++ * unplug and at the 20% floor. The tile only writes and shows that setting.
++ */
++public class PauseChargingTile extends QSTileImpl<BooleanState> implements
++        BatteryController.BatteryStateChangeCallback {
++
++    public static final String TILE_SPEC = "pause_charging";
++
++    private final SecureSettings mSecureSettings;
++    private final BatteryController mBatteryController;
++    private final SettingObserver mSetting;
++    private boolean mPluggedIn;
++
++    @Inject
++    public PauseChargingTile(
++            QSHost host,
++            QsEventLogger uiEventLogger,
++            @Background Looper backgroundLooper,
++            @Main Handler mainHandler,
++            FalsingManager falsingManager,
++            MetricsLogger metricsLogger,
++            StatusBarStateController statusBarStateController,
++            ActivityStarter activityStarter,
++            QSLogger qsLogger,
++            SecureSettings secureSettings,
++            BatteryController batteryController
++    ) {
++        super(host, uiEventLogger, backgroundLooper, mainHandler, falsingManager, metricsLogger,
++                statusBarStateController, activityStarter, qsLogger);
++        mSecureSettings = secureSettings;
++        mBatteryController = batteryController;
++        mSetting = new SettingObserver(secureSettings, mHandler,
++                Settings.Secure.STARKOS_CHARGING_PAUSED, UserHandle.USER_SYSTEM) {
++            @Override
++            protected void handleValueChanged(int value, boolean observedChange) {
++                handleRefreshState(value);
++            }
++        };
++        batteryController.observe(getLifecycle(), this);
++    }
++
++    @Override
++    public void onBatteryLevelChanged(int level, boolean pluggedIn, boolean charging) {
++        if (mPluggedIn != pluggedIn) {
++            mPluggedIn = pluggedIn;
++            refreshState();
++        }
++    }
++
++    @Override
++    public boolean isAvailable() {
++        return ServiceManager.getService("lineagehealth") != null;
++    }
++
++    @Override
++    protected void handleDestroy() {
++        super.handleDestroy();
++        mSetting.setListening(false);
++    }
++
++    @Override
++    public void handleSetListening(boolean listening) {
++        super.handleSetListening(listening);
++        mSetting.setListening(listening);
++    }
++
++    @Override
++    public BooleanState newTileState() {
++        BooleanState state = new BooleanState();
++        state.handlesLongClick = true;
++        return state;
++    }
++
++    @Override
++    protected void handleClick(@Nullable Expandable expandable) {
++        final boolean paused = mSetting.getValue() != 0;
++        if (!paused && !mPluggedIn) {
++            // only meaningful while a charger is connected
++            return;
++        }
++        mSetting.setValue(paused ? 0 : 1);
++    }
++
++    @Override
++    public Intent getLongClickIntent() {
++        return new Intent(Intent.ACTION_POWER_USAGE_SUMMARY);
++    }
++
++    @Override
++    public CharSequence getTileLabel() {
++        return mContext.getString(R.string.quick_settings_pause_charging_label);
++    }
++
++    @Override
++    protected void handleUpdateState(BooleanState state, Object arg) {
++        final int value = arg instanceof Integer ? (Integer) arg : mSetting.getValue();
++        final boolean paused = value != 0;
++        state.value = paused;
++        state.label = getTileLabel();
++        state.icon = ResourceIcon.get(R.drawable.ic_qs_pause_charging);
++        state.expandedAccessibilityClassName = Switch.class.getName();
++        if (paused) {
++            state.state = Tile.STATE_ACTIVE;
++            state.secondaryLabel = mContext.getString(R.string.quick_settings_pause_charging_on);
++        } else if (!mPluggedIn) {
++            state.state = Tile.STATE_UNAVAILABLE;
++            state.secondaryLabel = mContext.getString(
++                    R.string.quick_settings_pause_charging_unplugged);
++        } else {
++            state.state = Tile.STATE_INACTIVE;
++            state.secondaryLabel = null;
++        }
++        state.contentDescription = state.label;
++        state.stateDescription = state.secondaryLabel;
++    }
++
++    @Override
++    public int getMetricsCategory() {
++        return VIEW_UNKNOWN;
++    }
++}
+diff --git a/services/core/java/com/android/server/custom/health/ChargingControlController.java b/services/core/java/com/android/server/custom/health/ChargingControlController.java
+index 752bc2c5c2c1..84a09d3b925a 100644
+--- a/services/core/java/com/android/server/custom/health/ChargingControlController.java
++++ b/services/core/java/com/android/server/custom/health/ChargingControlController.java
+@@ -29,6 +29,7 @@ import android.net.Uri;
+ import android.os.BatteryManager;
+ import android.os.Handler;
+ import android.os.RemoteException;
++import android.os.UserHandle;
+ import android.os.ServiceManager;
+ import android.text.format.DateUtils;
+ import android.util.Log;
+@@ -78,6 +79,14 @@ public class ChargingControlController extends LineageHealthFeature {
+     private final Uri TARGET_TIME_URI = Settings.System.getUriFor(
+             Settings.System.CHARGING_CONTROL_TARGET_TIME);
+ 
++    // StarkOS v18: manual "Pause charging" (bypass). Owned here so that it never fights the limit
++    // logic: while a pause is applied the limit/schedule logic does not write the HAL at all.
++    private static final int PAUSE_RESUME_FLOOR_PCT = 20;
++    private final Uri PAUSED_URI = Settings.Secure.getUriFor(
++            Settings.Secure.STARKOS_CHARGING_PAUSED);
++    private boolean mPauseApplied;
++    private BroadcastReceiver mPauseReceiver;
++
+     // Internal state
+     private float mBatteryPct;
+     private boolean mIsPowerConnected;
+@@ -290,8 +299,10 @@ public class ChargingControlController extends LineageHealthFeature {
+         }
+ 
+         // Register setting observer
+-        registerSettings(MODE_URI, LIMIT_URI, ENABLED_URI, START_TIME_URI, TARGET_TIME_URI);
++        registerSettings(MODE_URI, LIMIT_URI, ENABLED_URI, START_TIME_URI, TARGET_TIME_URI,
++                PAUSED_URI);
+ 
++        handlePauseChanged();
+         handleSettingChange();
+     }
+ 
+@@ -305,8 +316,94 @@ public class ChargingControlController extends LineageHealthFeature {
+     protected void resetInternalState() {
+         mIsControlCancelledOnce = false;
+         mChargingNotification.cancel();
++        if (mPauseApplied) {
++            // the pause owns the HAL until it is released
++            return;
++        }
+         mCurrentProvider.reset();
+     }
++
++    public boolean isPaused() {
++        return Settings.Secure.getIntForUser(mContentResolver,
++                Settings.Secure.STARKOS_CHARGING_PAUSED, 0, UserHandle.USER_SYSTEM) != 0;
++    }
++
++    private void clearPausedSetting() {
++        Settings.Secure.putIntForUser(mContentResolver,
++                Settings.Secure.STARKOS_CHARGING_PAUSED, 0, UserHandle.USER_SYSTEM);
++    }
++
++    private void handlePauseChanged() {
++        if (isPaused()) {
++            if (mPauseApplied) {
++                return;
++            }
++            Intent batt = mContext.registerReceiver(null,
++                    new IntentFilter(Intent.ACTION_BATTERY_CHANGED), Context.RECEIVER_EXPORTED);
++            boolean plugged = batt != null && batt.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
++            if (!plugged || getLevelPct(batt) <= PAUSE_RESUME_FLOOR_PCT) {
++                clearPausedSetting();
++                return;
++            }
++            applyPause();
++        } else if (mPauseApplied) {
++            releasePause();
++        }
++    }
++
++    private static float getLevelPct(Intent batt) {
++        int level = batt.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
++        int scale = batt.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
++        if (level < 0 || scale <= 0) {
++            return 100f;
++        }
++        return level * 100 / (float) scale;
++    }
++
++    private void applyPause() {
++        try {
++            mChargingControl.setChargingEnabled(false);
++        } catch (Exception e) {
++            Log.e(TAG, "Failed to pause charging", e);
++            clearPausedSetting();
++            return;
++        }
++        mPauseApplied = true;
++        mChargingNotification.cancel();
++        if (mPauseReceiver == null) {
++            mPauseReceiver = new BroadcastReceiver() {
++                @Override
++                public void onReceive(Context context, Intent intent) {
++                    if (Intent.ACTION_POWER_DISCONNECTED.equals(intent.getAction())
++                            || intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 1) == 0
++                            || getLevelPct(intent) <= PAUSE_RESUME_FLOOR_PCT) {
++                        Log.i(TAG, "Pause charging ended (unplugged or at floor)");
++                        clearPausedSetting();
++                    }
++                }
++            };
++            IntentFilter f = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
++            f.addAction(Intent.ACTION_POWER_DISCONNECTED);
++            mContext.registerReceiver(mPauseReceiver, f, null, mHandler);
++        }
++        Log.i(TAG, "Charging paused (bypass)");
++    }
++
++    private void releasePause() {
++        mPauseApplied = false;
++        if (mPauseReceiver != null) {
++            mContext.unregisterReceiver(mPauseReceiver);
++            mPauseReceiver = null;
++        }
++        try {
++            mChargingControl.setChargingEnabled(true);
++        } catch (Exception e) {
++            Log.e(TAG, "Failed to resume charging", e);
++        }
++        Log.i(TAG, "Charging resumed, limit logic takes over");
++        // hand control back to the limit / schedule logic
++        handleSettingChange();
++    }
+     protected void setChargingCancelledOnce() {
+         mIsControlCancelledOnce = true;
+         if (mCurrentProvider.requiresBatteryLevelMonitoring()) {
+@@ -417,6 +514,9 @@ public class ChargingControlController extends LineageHealthFeature {
+     }
+ 
+     protected void updateChargeControl() {
++        if (mPauseApplied) {
++            return;
++        }
+         if (!isEnabled() || mIsControlCancelledOnce || !mIsPowerConnected) {
+             mCurrentProvider.disable();
+             mChargingNotification.cancel();
+@@ -523,6 +623,10 @@ public class ChargingControlController extends LineageHealthFeature {
+ 
+     @Override
+     protected void onSettingsChanged(Uri uri) {
++        if (uri != null && Settings.Secure.STARKOS_CHARGING_PAUSED.equals(uri.getLastPathSegment())) {
++            handlePauseChanged();
++            return;
++        }
+         handleSettingChange();
+     }
+ 
+@@ -543,6 +647,7 @@ public class ChargingControlController extends LineageHealthFeature {
+         pw.println("  mIsNotificationPosted: " + mChargingNotification.isPosted());
+         pw.println("  mIsDoneNotification: " + mChargingNotification.isDoneNotification());
+         pw.println("  mIsControlCancelledOnce: " + mIsControlCancelledOnce);
++        pw.println("  pause setting: " + isPaused() + ", applied: " + mPauseApplied);
+         pw.println();
+         mCurrentProvider.dump(pw);
+     }
+-- 
+2.43.0
+

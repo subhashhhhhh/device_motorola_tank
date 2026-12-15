@@ -1,0 +1,100 @@
+From d30cabe43f329344c14292a6a2e7390d2c9efb60 Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Tue, 15 Dec 2026 03:08:53 +0000
+Subject: [PATCH 3/3] StarkOS v18: Settings: Fingerprint: optional duress
+ finger
+
+---
+ res/values/strings_starkos_v18.xml            |  3 ++
+ .../fingerprint/FingerprintSettings.java      | 49 +++++++++++++++++++
+ 2 files changed, 52 insertions(+)
+
+diff --git a/res/values/strings_starkos_v18.xml b/res/values/strings_starkos_v18.xml
+index 884c3fcfc76..4b870986372 100644
+--- a/res/values/strings_starkos_v18.xml
++++ b/res/values/strings_starkos_v18.xml
+@@ -2,4 +2,7 @@
+ <resources>
+     <string name="pause_charging_title">Pause charging</string>
+     <string name="pause_charging_summary">Stop charging while plugged in; the charger powers the phone. Turns off by itself when unplugged or at 20%.</string>
++    <string name="duress_finger_title">Duress finger</string>
++    <string name="duress_finger_none">Off</string>
++    <string name="duress_finger_summary">This finger never unlocks the phone. Using it locks the phone down: a PIN, pattern or password is needed and lockscreen notifications are hidden.</string>
+ </resources>
+diff --git a/src/com/android/settings/biometrics/fingerprint/FingerprintSettings.java b/src/com/android/settings/biometrics/fingerprint/FingerprintSettings.java
+index 24306c4e786..e2fee43c668 100644
+--- a/src/com/android/settings/biometrics/fingerprint/FingerprintSettings.java
++++ b/src/com/android/settings/biometrics/fingerprint/FingerprintSettings.java
+@@ -78,6 +78,7 @@ import androidx.annotation.VisibleForTesting;
+ import androidx.appcompat.app.AlertDialog;
+ import androidx.preference.Preference;
+ import androidx.preference.Preference.OnPreferenceChangeListener;
++import androidx.preference.ListPreference;
+ import androidx.preference.PreferenceCategory;
+ import androidx.preference.PreferenceGroup;
+ import androidx.preference.PreferenceScreen;
+@@ -892,6 +893,7 @@ public class FingerprintSettings extends SubSettings {
+                 mFingerprintsEnrolledCategory.addPreference(pref);
+                 pref.setOnPreferenceChangeListener(this);
+             }
++            addDuressFingerPreference(root.getContext(), items);
+             if (Flags.biometricsOnboardingEducation() && isUdfps() && fingerprintCount > 0) {
+                 // Setup check enrolled fingerprints preference
+                 Preference pref = new Preference(root.getContext());
+@@ -908,6 +910,53 @@ public class FingerprintSettings extends SubSettings {
+             return keyToReturn;
+         }
+ 
++        /**
++         * StarkOS v18: optional duress finger. The marked finger never unlocks, it triggers
++         * lockdown (see DuressFingerprint in system_server). Off by default.
++         */
++        private void addDuressFingerPreference(Context context, List<Fingerprint> items) {
++            if (items.isEmpty()) {
++                return;
++            }
++            final ListPreference duressPref = new ListPreference(context);
++            duressPref.setKey("starkos_duress_finger");
++            duressPref.setTitle(R.string.duress_finger_title);
++            duressPref.setDialogTitle(R.string.duress_finger_title);
++            duressPref.setPersistent(false);
++            duressPref.setIcon(R.drawable.ic_fingerprint_24dp);
++            final CharSequence[] names = new CharSequence[items.size() + 1];
++            final CharSequence[] values = new CharSequence[items.size() + 1];
++            names[0] = context.getString(R.string.duress_finger_none);
++            values[0] = "0";
++            for (int i = 0; i < items.size(); i++) {
++                final Fingerprint fp = items.get(i);
++                names[i + 1] = mFingerprintsRenaming.containsKey(fp.getBiometricId())
++                        ? mFingerprintsRenaming.get(fp.getBiometricId()) : fp.getName();
++                values[i + 1] = Integer.toString(fp.getBiometricId());
++            }
++            duressPref.setEntries(names);
++            duressPref.setEntryValues(values);
++            final int current = android.provider.Settings.Secure.getIntForUser(context.getContentResolver(),
++                    android.provider.Settings.Secure.STARKOS_DURESS_FINGERPRINT_ID, 0, mUserId);
++            String currentValue = "0";
++            for (int i = 1; i < values.length; i++) {
++                if (values[i].toString().equals(Integer.toString(current))) {
++                    currentValue = values[i].toString();
++                }
++            }
++            duressPref.setValue(currentValue);
++            duressPref.setSummary(context.getString(R.string.duress_finger_summary)
++                    + "\n" + duressPref.getEntry());
++            duressPref.setOnPreferenceChangeListener((pref, newValue) -> {
++                android.provider.Settings.Secure.putIntForUser(context.getContentResolver(),
++                        android.provider.Settings.Secure.STARKOS_DURESS_FINGERPRINT_ID,
++                        Integer.parseInt((String) newValue), mUserId);
++                updatePreferences();
++                return true;
++            });
++            mFingerprintsEnrolledCategory.addPreference(duressPref);
++        }
++
+         private void setupAddFingerprintPreference() {
+             mAddFingerprintPreference.setOnPreferenceChangeListener(this);
+             if (mIsExpressiveThemeStyle
+-- 
+2.43.0
+
