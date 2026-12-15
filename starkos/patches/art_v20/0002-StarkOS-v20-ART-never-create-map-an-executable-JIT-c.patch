@@ -1,0 +1,96 @@
+From e66fb9aff44d08253fcc50e49ffb2b5fbdb91d55 Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Tue, 15 Dec 2026 10:42:36 +0000
+Subject: [PATCH 2/2] StarkOS v20: ART: never create/map an executable JIT code
+ cache when kernel flags deny it, no fatal abort at fork
+
+---
+ runtime/jit/jit_code_cache.cc | 51 ++++++++++++++++++++++++++++++++++-
+ 1 file changed, 50 insertions(+), 1 deletion(-)
+
+diff --git a/runtime/jit/jit_code_cache.cc b/runtime/jit/jit_code_cache.cc
+index c674d54d5c..339d075347 100644
+--- a/runtime/jit/jit_code_cache.cc
++++ b/runtime/jit/jit_code_cache.cc
+@@ -16,9 +16,14 @@
+ 
+ #include "jit_code_cache.h"
+ 
++#include <fcntl.h>
++#include <stdlib.h>
++#include <unistd.h>
++
+ #include <sstream>
+ 
+ #include <android-base/logging.h>
++#include <android-base/macros.h>
+ 
+ #include "arch/context.h"
+ #include "art_method-inl.h"
+@@ -69,6 +74,37 @@ namespace jit {
+ static constexpr size_t kCodeSizeLogThreshold = 50 * KB;
+ static constexpr size_t kStackMapSizeLogThreshold = 50 * KB;
+ 
++// StarkOS v20: the kernel grapheneos_flags of the current process (hex u64 in
++// /proc/self/attr/grapheneos_flags, written by libselinux right before the app domain transition).
++// DENY_EXECMEM (bit 0) and DENY_EXECUTE_APPDOMAIN_TMPFS (bit 2) make the memfd/anonymous RX
++// mappings of the JIT code cache fail with EACCES. Returns 0 if the attribute is absent/unreadable.
++static constexpr uint64_t kStarkosFlagDenyExecmem = 1u << 0;
++static constexpr uint64_t kStarkosFlagDenyExecuteAppdomainTmpfs = 1u << 2;
++
++static bool StarkosKernelFlagsDenyExecutableCodeCache() {
++  int fd = TEMP_FAILURE_RETRY(open("/proc/self/attr/grapheneos_flags", O_RDONLY | O_CLOEXEC));
++  if (fd < 0) {
++    return false;
++  }
++  char buf[40];
++  ssize_t n = TEMP_FAILURE_RETRY(read(fd, buf, sizeof(buf) - 1));
++  close(fd);
++  if (n <= 0) {
++    return false;
++  }
++  buf[n] = '\0';
++  uint64_t flags = strtoull(buf, nullptr, 16);
++  return (flags & (kStarkosFlagDenyExecmem | kStarkosFlagDenyExecuteAppdomainTmpfs)) != 0;
++}
++
++// StarkOS v20: never abort an app at fork because it cannot have an executable code cache. Without
++// a private region the process runs interpreter/AOT code only (JIT compilation and profile saving
++// off). System server keeps the hard failure, it is never started with these flags.
++static void StarkosDisableJitInChild(Runtime* runtime) {
++  runtime->GetJITOptions()->SetUseJitCompilation(false);
++  runtime->GetJITOptions()->SetSaveProfilingInfo(false);
++}
++
+ class JitCodeCache::JniStubKey {
+  public:
+   explicit JniStubKey(ArtMethod* method) REQUIRES_SHARED(Locks::mutator_lock_)
+@@ -1901,6 +1937,13 @@ void JitCodeCache::PostForkChildAction(bool is_system_server, bool is_zygote) {
+     return;
+   }
+ 
++  if (!is_system_server && StarkosKernelFlagsDenyExecutableCodeCache()) {
++    LOG(WARNING) << "StarkOS v20: kernel grapheneos_flags deny executable memory, "
++                 << "not creating the JIT code cache in this process";
++    StarkosDisableJitInChild(runtime);
++    return;
++  }
++
+   // Reset all statistics to be specific to this process.
+   number_of_baseline_compilations_ = 0;
+   number_of_fast_compilations_ = 0;
+@@ -1919,7 +1962,13 @@ void JitCodeCache::PostForkChildAction(bool is_system_server, bool is_zygote) {
+                                   /* rwx_memory_allowed= */ !is_system_server,
+                                   is_zygote,
+                                   &error_msg)) {
+-    LOG(FATAL) << "Could not create private region after zygote fork: " << error_msg;
++    if (is_system_server) {
++      LOG(FATAL) << "Could not create private region after zygote fork: " << error_msg;
++    }
++    LOG(ERROR) << "StarkOS v20: could not create private JIT region after zygote fork, "
++               << "continuing without JIT: " << error_msg;
++    StarkosDisableJitInChild(runtime);
++    return;
+   }
+   if (private_region_.HasCodeMapping()) {
+     const MemMap* exec_pages = private_region_.GetExecPages();

@@ -1,0 +1,35 @@
+From b253fe548489c7ea78100b89ae4b2f6b56f3f296 Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Tue, 15 Dec 2026 10:42:37 +0000
+Subject: [PATCH] StarkOS v20: sepolicy: proc_flags_off escape hatch props
+ (shell_prop), readable by system_server
+
+---
+ private/property_contexts | 2 ++
+ private/system_server.te  | 3 +++
+ 2 files changed, 5 insertions(+)
+
+diff --git a/private/property_contexts b/private/property_contexts
+index 8b3d5e101..d96293272 100644
+--- a/private/property_contexts
++++ b/private/property_contexts
+@@ -66,6 +66,8 @@ persist.nfc_cfg.        u:object_r:nfc_prop:s0
+ persist.debug.          u:object_r:persist_debug_prop:s0
+ persist.debug.user_mode_emulation u:object_r:system_user_mode_emulation_prop:s0
+ persist.native_debug    u:object_r:system_prop:s0
++persist.starkos.proc_flags_off u:object_r:shell_prop:s0 exact bool
++sys.starkos.proc_flags_off     u:object_r:shell_prop:s0 exact bool
+ persist.user.hsum_boot_strategy      u:object_r:hsum_boot_strategy_prop:s0
+ logd.                   u:object_r:logd_prop:s0
+ persist.logd.           u:object_r:logd_prop:s0
+diff --git a/private/system_server.te b/private/system_server.te
+index b46fef4a5..bdf3fa0d5 100644
+--- a/private/system_server.te
++++ b/private/system_server.te
+@@ -1939,3 +1939,6 @@ set_prop(system_server, thermal_profile_prop)
+ # wrapfd device node and the wrapfds.
+ neverallowxperm system_server wrapfd_device:chr_file ioctl ~{ WRAPFD_DEV_IOC_WRAP };
+ neverallowxperm system_server system_server_wrapfd:anon_inode ioctl ~{ dma_buf_ioctls wrapfd_ioctls };
++
++# StarkOS v20: escape hatch properties (persist|sys).starkos.proc_flags_off, see SELinuxFlags.java
++get_prop(system_server, shell_prop)

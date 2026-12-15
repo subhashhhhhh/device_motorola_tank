@@ -1,0 +1,60 @@
+From 4931d5cb566f5e105ff125ab15e12b6f3d0fc6d5 Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Tue, 15 Dec 2026 10:42:37 +0000
+Subject: [PATCH] StarkOS v20: ProcessList: escape hatch
+ persist/sys.starkos.proc_flags_off sends no grapheneos_flags
+
+If persist.starkos.proc_flags_off or sys.starkos.proc_flags_off is 1, ProcessList.makeStartArgs sends no --gos-selinux-flags (flags 0) to any new app process.
+---
+ .../com/android/internal/os/SELinuxFlags.java   | 17 +++++++++++++++++
+ .../java/com/android/server/am/ProcessList.java |  4 ++++
+ 2 files changed, 21 insertions(+)
+
+diff --git a/core/java/com/android/internal/os/SELinuxFlags.java b/core/java/com/android/internal/os/SELinuxFlags.java
+index 544f7aaa2b5d..e2d146032631 100644
+--- a/core/java/com/android/internal/os/SELinuxFlags.java
++++ b/core/java/com/android/internal/os/SELinuxFlags.java
+@@ -90,11 +90,28 @@ public class SELinuxFlags {
+         return res;
+     }
+ 
++    /**
++     * StarkOS v20 escape hatch. If persist.starkos.proc_flags_off or sys.starkos.proc_flags_off
++     * is "1", no grapheneos_flags are sent to any new process (flags 0, same as a kernel without
++     * the attribute). Takes effect for processes started after the property is set.
++     */
++    public static final String PROP_PROC_FLAGS_OFF_PERSIST = "persist.starkos.proc_flags_off";
++    public static final String PROP_PROC_FLAGS_OFF_SYS = "sys.starkos.proc_flags_off";
++
++    public static boolean isProcFlagsDisabled() {
++        return "1".equals(SystemProperties.get(PROP_PROC_FLAGS_OFF_PERSIST, ""))
++                || "1".equals(SystemProperties.get(PROP_PROC_FLAGS_OFF_SYS, ""));
++    }
++
+     /** Returns the zygote argument for the flags, or null if the kernel has no such attribute. */
+     public static String toZygoteArg(long flags) {
+         if (!kernelSupportsSELinuxFlags()) {
+             return null;
+         }
++        if (isProcFlagsDisabled()) {
++            Log.w("SELinuxFlags", "StarkOS v20: proc_flags_off is set, sending no grapheneos_flags");
++            return null;
++        }
+         return ZYGOTE_ARG_PREFIX + Long.toHexString(flags & KERNEL_SUPPORTED_MASK);
+     }
+ 
+diff --git a/services/core/java/com/android/server/am/ProcessList.java b/services/core/java/com/android/server/am/ProcessList.java
+index 578ba79d75b7..68f65bb4c195 100644
+--- a/services/core/java/com/android/server/am/ProcessList.java
++++ b/services/core/java/com/android/server/am/ProcessList.java
+@@ -2178,6 +2178,10 @@ public final class ProcessList extends ProcessListInternal
+             if (!com.android.internal.os.SELinuxFlags.kernelSupportsSELinuxFlags()) {
+                 return new String[]{seq};
+             }
++            // StarkOS v20 escape hatch: persist.starkos.proc_flags_off / sys.starkos.proc_flags_off = 1
++            if (com.android.internal.os.SELinuxFlags.isProcFlagsDisabled()) {
++                return new String[]{seq};
++            }
+             final int userId = UserHandle.getUserId(app.uid);
+             final ApplicationInfo appInfo = app.info;
+             final GosPackageState ps = mService.getPackageManagerInternal()
