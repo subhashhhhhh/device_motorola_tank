@@ -1,4 +1,4 @@
-From f0aa19726848777d4e4142e09195eea31a40d7e8 Mon Sep 17 00:00:00 2001
+From 673b539b6ca1d9b06894464b6f7801ec2fe55f36 Mon Sep 17 00:00:00 2001
 From: StarkOS <build@starkos>
 Date: Wed, 16 Dec 2026 04:17:06 +0000
 Subject: [PATCH 2/2] StarkOS v21: duress fingerprint reboots after lockdown

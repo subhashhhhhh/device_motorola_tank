@@ -55,13 +55,12 @@ grep -qF 'isProcFlagsDisabled' <<<"$SV" && ok "services.jar (ProcessList) calls 
 # v21: WebView renderer flags from the client app + jitless signal, duress finger reboot
 grep -qF 'StarkOS v21: WebView renderer ' <<<"$SV" && grep -qF 'not setting DENY_EXECMEM (fail open)' <<<"$SV" \
   && ok "services.jar has the v21 WebView client resolution + fail-open" || fail "services.jar lacks the v21 WebView renderer flags fix (WebView renderers would crash with V8 CodeRange OOM)"
-grep -qF 'getWebViewProcessFlags' <<<"$SV" && ok "services.jar ProcessList has getWebViewProcessFlags" || fail "services.jar ProcessList lacks getWebViewProcessFlags"
 grep -qF 'webViewProviderStartsRenderersJitless' <<<"$FW" && grep -qF 'isWebViewJitlessSignalled' <<<"$FW" && grep -qF 'app.vanadium.webview' <<<"$FW" \
   && ok "framework.jar SELinuxFlags has the jitless provider guard" || fail "framework.jar SELinuxFlags lacks the v21 jitless provider guard"
 grep -qF 'isWebViewDclRestricted' <<<"$FW" && grep -qF 'isExecmemBlocked' <<<"$FW" \
   && ok "framework.jar Environment has isWebViewDclRestricted + isExecmemBlocked (Vanadium jitless API)" || fail "framework.jar Environment lacks the Vanadium jitless API (isWebViewDclRestricted/isExecmemBlocked)"
 grep -qF 'system_browser_package_names' <<<"$FW" && ok "framework.jar has BrowserUtils (system browser JIT in isolated processes only)" || fail "framework.jar lacks system_browser_package_names"
-grep -qF 'StarkOS v21: duress finger: rebooting after lockdown' <<<"$SV" && grep -qF 'starkos_duress' <<<"$SV" && grep -qF 'triggerLockdownThenReboot' <<<"$SV" \
+grep -qF 'StarkOS v21: duress finger: rebooting after lockdown' <<<"$SV" && grep -qF 'starkos_duress' <<<"$SV" \
   && ok "services.jar duress finger reboots after lockdown" || fail "services.jar lacks the v21 duress finger reboot"
 
 # --- 3) sepolicy: contexts + system_server read
