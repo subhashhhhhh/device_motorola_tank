@@ -1,0 +1,275 @@
+From f5fdff4069c59a88192809538848c53476bcae09 Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Wed, 16 Dec 2026 04:17:06 +0000
+Subject: [PATCH 1/2] StarkOS v21: WebView renderers: per-app JIT toggle from
+ the client app, jitless instead of crash
+
+Root cause of the v20 WebView crash: ProcessList.makeStartArgs evaluated the per-app WebView setting on app.info of the renderer ProcessRecord, which is the system WebView provider (immutable restricted) so every renderer got DENY_EXECMEM while Vanadium was not told to run V8 jitless: V8 CodeRange reservation OOM, SIGTRAP, host app crash via crashpad.
+
+- WebView renderer flags are computed from the client app ApplicationInfo / GosPackageState (GrapheneOS createForWebviewProcess), looked up by app.info.packageName (client) via PackageManagerInternal
+- DENY_EXECMEM only if the client gets RESTRICT_WEBVIEW_DCL in its bind flags, which Vanadium (ChildProcessLauncherHelperImplHooks, ISOLATED_PROCESS_V2) turns into --js-flags=--jitless,--wasm_jitless via android.os.Environment.isWebViewDclRestricted()
+- fail open (no DENY_EXECMEM) and log StarkOS v21 when client/provider/signal cannot be established
+- non-webview processes use the defining app info (external services)
+- GrapheneOS port: BrowserUtils (system browser JIT only in isolated processes), Environment.isExecmemBlocked() for older Vanadium
+---
+ core/java/android/ext/BrowserUtils.java       | 26 ++++++
+ core/java/android/os/Environment.java         |  6 ++
+ .../com/android/internal/os/SELinuxFlags.java | 29 ++++++-
+ core/res/res/values/config_browser.xml        |  9 +++
+ core/res/res/values/public-ext.xml            |  2 +
+ .../com/android/server/am/ProcessList.java    | 81 ++++++++++++++++---
+ 6 files changed, 143 insertions(+), 10 deletions(-)
+ create mode 100644 core/java/android/ext/BrowserUtils.java
+ create mode 100644 core/res/res/values/config_browser.xml
+
+diff --git a/core/java/android/ext/BrowserUtils.java b/core/java/android/ext/BrowserUtils.java
+new file mode 100644
+index 000000000000..41bf530388f9
+--- /dev/null
++++ b/core/java/android/ext/BrowserUtils.java
+@@ -0,0 +1,26 @@
++package android.ext;
++
++import android.content.Context;
++
++import com.android.internal.R;
++import com.android.internal.util.ArrayUtils;
++
++/** @hide */
++public class BrowserUtils {
++
++    public static boolean isSystemBrowser(Context ctx, String pkg) {
++        // O(n), array is expected to have 1 or 2 (original-package) entries
++        return ArrayUtils.contains(getSystemBrowserPkgs(ctx), pkg);
++    }
++
++    private static volatile String[] systemBrowserPkgs;
++
++    public static String[] getSystemBrowserPkgs(Context ctx) {
++        String[] arr = systemBrowserPkgs;
++        if (arr == null) {
++            arr = ctx.getResources().getStringArray(R.array.system_browser_package_names);
++            systemBrowserPkgs = arr;
++        }
++        return arr;
++    }
++}
+diff --git a/core/java/android/os/Environment.java b/core/java/android/os/Environment.java
+index 933c88d3af2a..d4fd41830ca6 100644
+--- a/core/java/android/os/Environment.java
++++ b/core/java/android/os/Environment.java
+@@ -1719,6 +1719,12 @@ public class Environment {
+         return StorageManager.maybeTranslateEmulatedPathToInternal(path);
+     }
+ 
++    /** @hide */
++    @UnsupportedAppUsage
++    public static boolean isExecmemBlocked() {
++        return com.android.internal.os.SELinuxFlags.isExecmemBlocked();
++    }
++
+     private static boolean checkDclAppBindFlag(int flag) {
+         return (android.ext.dcl.DynCodeLoading.getAppBindFlags() & flag) != 0;
+     }
+diff --git a/core/java/com/android/internal/os/SELinuxFlags.java b/core/java/com/android/internal/os/SELinuxFlags.java
+index e2d146032631..fe10b75d57bc 100644
+--- a/core/java/com/android/internal/os/SELinuxFlags.java
++++ b/core/java/com/android/internal/os/SELinuxFlags.java
+@@ -3,6 +3,8 @@ package com.android.internal.os;
+ import android.content.Context;
+ import android.content.pm.ApplicationInfo;
+ import android.content.pm.GosPackageState;
++import android.ext.BrowserUtils;
++import android.ext.dcl.DynCodeLoading;
+ import android.ext.settings.app.AswDenyNativeDebug;
+ import android.ext.settings.app.AswRestrictMemoryDynCodeLoading;
+ import android.ext.settings.app.AswRestrictStorageDynCodeLoading;
+@@ -71,6 +73,24 @@ public class SELinuxFlags {
+         return res;
+     }
+ 
++    /**
++     * StarkOS v21: WebView providers that start their renderers with --js-flags=--jitless,--wasm_jitless
++     * when android.os.Environment.isWebViewDclRestricted() is true in the client app process
++     * (Vanadium ChildProcessLauncherHelperImplHooks, ISOLATED_PROCESS_V2). DENY_EXECMEM may only be
++     * applied to renderers of these providers: any other provider would run V8 with JIT, fail to reserve
++     * its CodeRange and crash the client app.
++     */
++    public static boolean webViewProviderStartsRenderersJitless(String providerPkg) {
++        return "app.vanadium.webview".equals(providerPkg);
++    }
++
++    /** True if the client app process is told (Environment.isWebViewDclRestricted) to run renderers jitless. */
++    public static boolean isWebViewJitlessSignalled(Context ctx, int userId, ApplicationInfo callerAppInfo,
++                                                    GosPackageState callerPs) {
++        return (DynCodeLoading.getAppBindFlags(ctx, userId, callerAppInfo, callerPs)
++                & DynCodeLoading.RESTRICT_WEBVIEW_DCL) != 0;
++    }
++
+     public static long get(Context ctx, int userId, ApplicationInfo appInfo,
+                            GosPackageState ps, boolean isIsolatedProcess) {
+         long res = ALL_RESTRICTIONS;
+@@ -80,7 +100,14 @@ public class SELinuxFlags {
+         }
+ 
+         if (!AswRestrictMemoryDynCodeLoading.I.get(ctx, userId, appInfo, ps)) {
+-            res &= ~RESTRICT_MEMORY_DYN_CODE_EXEC_FLAGS;
++            if (BrowserUtils.isSystemBrowser(ctx, appInfo.packageName)) {
++                // StarkOS v21 (GrapheneOS): Chromium-based browsers use JIT only in isolated processes
++                if (isIsolatedProcess) {
++                    res &= ~MEMORY_DYN_CODE_EXEC_FLAGS_THAT_BREAK_WEB_JIT;
++                }
++            } else {
++                res &= ~RESTRICT_MEMORY_DYN_CODE_EXEC_FLAGS;
++            }
+         }
+ 
+         if (!AswRestrictStorageDynCodeLoading.I.get(ctx, userId, appInfo, ps)) {
+diff --git a/core/res/res/values/config_browser.xml b/core/res/res/values/config_browser.xml
+new file mode 100644
+index 000000000000..e46487131caa
+--- /dev/null
++++ b/core/res/res/values/config_browser.xml
+@@ -0,0 +1,9 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string-array translatable="false" name="system_browser_package_names">
++        <item>app.vanadium.browser</item>
++        <!-- original-package for Vanadium -->
++        <item>org.chromium.chrome</item>
++    </string-array>
++    <java-symbol type="array" name="system_browser_package_names" />
++</resources>
+diff --git a/core/res/res/values/public-ext.xml b/core/res/res/values/public-ext.xml
+index 5fead7dba900..2f785b818033 100644
+--- a/core/res/res/values/public-ext.xml
++++ b/core/res/res/values/public-ext.xml
+@@ -1,6 +1,8 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+     <staging-public-group type="array" first-id="0x0195f000">
++        <!-- @hide -->
++        <public name="system_browser_package_names"/>
+         <!-- @hide -->
+         <public name="read_additional_security_state_known_signers"/>
+         <!-- @hide -->
+diff --git a/services/core/java/com/android/server/am/ProcessList.java b/services/core/java/com/android/server/am/ProcessList.java
+index 68f65bb4c195..d14f85bbec4c 100644
+--- a/services/core/java/com/android/server/am/ProcessList.java
++++ b/services/core/java/com/android/server/am/ProcessList.java
+@@ -2172,7 +2172,8 @@ public final class ProcessList extends ProcessListInternal
+     }
+ 
+     @GuardedBy("mService")
+-    private String[] makeStartArgs(ProcessRecord app, HostingRecord hostingRecord) {
++    private String[] makeStartArgs(ProcessRecord app, HostingRecord hostingRecord,
++            ApplicationInfo definingAppInfo) {
+         final String seq = PROC_START_SEQ_IDENT + app.getStartSeq();
+         try {
+             if (!com.android.internal.os.SELinuxFlags.kernelSupportsSELinuxFlags()) {
+@@ -2182,17 +2183,18 @@ public final class ProcessList extends ProcessListInternal
+             if (com.android.internal.os.SELinuxFlags.isProcFlagsDisabled()) {
+                 return new String[]{seq};
+             }
++            final Context ctx = mService.mContext;
++            final PackageManagerInternal pmi = mService.getPackageManagerInternal();
+             final int userId = UserHandle.getUserId(app.uid);
+-            final ApplicationInfo appInfo = app.info;
+-            final GosPackageState ps = mService.getPackageManagerInternal()
+-                    .getGosPackageState(appInfo.packageName, userId);
+             final long flags;
+             if (hostingRecord != null && hostingRecord.usesWebviewZygote()) {
+-                flags = com.android.internal.os.SELinuxFlags.getForWebViewProcess(
+-                        mService.mContext, userId, appInfo, ps);
++                flags = getWebViewProcessFlags(app, hostingRecord, ctx, pmi, userId);
+             } else {
+-                flags = com.android.internal.os.SELinuxFlags.get(mService.mContext, userId,
+-                        appInfo, ps, app.isolated);
++                // StarkOS v21: use the defining app, not app.info (external services get the caller's
++                // package name and uid in app.info)
++                final GosPackageState ps = pmi.getGosPackageState(definingAppInfo.packageName, userId);
++                flags = com.android.internal.os.SELinuxFlags.get(ctx, userId,
++                        definingAppInfo, ps, app.isolated);
+             }
+             final String arg = com.android.internal.os.SELinuxFlags.toZygoteArg(flags);
+             return arg == null ? new String[]{seq} : new String[]{seq, arg};
+@@ -2202,6 +2204,67 @@ public final class ProcessList extends ProcessListInternal
+         }
+     }
+ 
++    /**
++     * StarkOS v21: flags for a WebView renderer (isolated process of the WebView provider, started from
++     * the webview zygote). For external services app.info has the CLIENT app's packageName and uid but
++     * the WebView provider's other fields (it is a system app), so the per-app WebView JIT setting must
++     * be evaluated on the client's own ApplicationInfo (same as GrapheneOS ProcessList, createForWebviewProcess).
++     *
++     * DENY_EXECMEM makes V8 fail to reserve its CodeRange (crash), so it is only applied when the renderer
++     * will be started jitless: the client process gets RESTRICT_WEBVIEW_DCL in its bind flags and Vanadium
++     * (ChildProcessLauncherHelperImplHooks) adds --js-flags=--jitless,--wasm_jitless from
++     * Environment.isWebViewDclRestricted(). If that can't be guaranteed, DENY_EXECMEM is dropped (fail open).
++     */
++    private long getWebViewProcessFlags(ProcessRecord app, HostingRecord hostingRecord, Context ctx,
++            PackageManagerInternal pmi, int userId) {
++        final String callerPkg = app.info.packageName;
++        final String providerPkg = hostingRecord.getDefiningPackageName();
++        long flags = com.android.internal.os.SELinuxFlags.ALL_RESTRICTIONS;
++        String failOpenReason = null;
++        try {
++            if (!app.isolated) {
++                failOpenReason = "non-isolated WebView process";
++            } else if (!com.android.internal.os.SELinuxFlags
++                    .webViewProviderStartsRenderersJitless(providerPkg)) {
++                failOpenReason = "WebView provider " + providerPkg
++                        + " is not known to start renderers jitless";
++            } else if (callerPkg == null || callerPkg.equals(providerPkg)) {
++                failOpenReason = "client app can't be resolved (app.info package is " + callerPkg + ")";
++            } else {
++                final ApplicationInfo callerAppInfo =
++                        pmi.getApplicationInfo(callerPkg, 0, SYSTEM_UID, userId);
++                if (callerAppInfo == null) {
++                    failOpenReason = "no ApplicationInfo for client app " + callerPkg;
++                } else {
++                    final GosPackageState callerPs = pmi.getGosPackageState(callerPkg, userId);
++                    flags = com.android.internal.os.SELinuxFlags.getForWebViewProcess(
++                            ctx, userId, callerAppInfo, callerPs);
++                    final boolean denyExecmem = (flags
++                            & com.android.internal.os.SELinuxFlags.DENY_EXECMEM) != 0;
++                    final boolean jitlessSignalled = com.android.internal.os.SELinuxFlags
++                            .isWebViewJitlessSignalled(ctx, userId, callerAppInfo, callerPs);
++                    if (denyExecmem != jitlessSignalled) {
++                        failOpenReason = "jitless signal for client " + callerPkg
++                                + " disagrees with execmem flag";
++                    } else {
++                        Slog.i(TAG, "StarkOS v21: WebView renderer for client " + callerPkg
++                                + (denyExecmem ? ": execmem denied, renderer starts jitless"
++                                        : ": JIT allowed by the app's WebView setting"));
++                    }
++                }
++            }
++        } catch (RuntimeException e) {
++            Slog.e(TAG, "StarkOS v21: error resolving WebView client " + callerPkg, e);
++            failOpenReason = "exception " + e;
++        }
++        if (failOpenReason != null) {
++            Slog.w(TAG, "StarkOS v21: WebView renderer " + app + ": " + failOpenReason
++                    + ", not setting DENY_EXECMEM (fail open)");
++            flags &= ~com.android.internal.os.SELinuxFlags.MEMORY_DYN_CODE_EXEC_FLAGS_THAT_BREAK_WEB_JIT;
++        }
++        return flags;
++    }
++
+     boolean startProcessLocked(HostingRecord hostingRecord, String entryPoint, ProcessRecord app,
+             int uid, int[] gids, int runtimeFlags, int zygotePolicyFlags, int mountExternal,
+             String seInfo, String requiredAbi, String instructionSet, String invokeWith,
+@@ -2700,7 +2763,7 @@ public final class ProcessList extends ProcessListInternal
+ 
+             // StarkOS v19: per-process kernel flags (grapheneos_flags), passed to the zygote as an
+             // argument after the entry point, consumed by ZygoteConnection / ZygoteCommandBuffer
+-            final String[] startArgs = makeStartArgs(app, hostingRecord);
++            final String[] startArgs = makeStartArgs(app, hostingRecord, definingAppInfo);
+ 
+             final Process.ProcessStartResult startResult;
+             boolean regularZygote = false;
+-- 
+2.43.0
+
