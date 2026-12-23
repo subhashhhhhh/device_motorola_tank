@@ -71,6 +71,13 @@ edit(f'{FB}/keystore/java/android/security/keystore2/AndroidKeyStoreSpi.java', g
 edit(f'{FB}/keystore/java/android/security/keystore2/AndroidKeyStoreKeyPairGeneratorSpi.java', guard(M, sub_once(
     r'if \(service\.hasKeyboxes\(\)\) \{', 'if (false && service.hasKeyboxes()) { ' + M)),
     'KeyPairGeneratorSpi TrickyStore keygen hack')
+# 1e. v22: the cut above left a bare TrickyStoreService.getInstance(), which still boots the dead
+# service (reads spoof_* settings, parses the keybox, logs) inside every app that generates a key.
+edit(f'{FB}/keystore/java/android/security/keystore2/AndroidKeyStoreKeyPairGeneratorSpi.java',
+    guard('StarkOS: no TrickyStore init', sub_once(
+        r'TrickyStoreService service = TrickyStoreService\.getInstance\(\);',
+        'TrickyStoreService service = null; /* StarkOS: no TrickyStore init */')),
+    'KeyPairGeneratorSpi TrickyStore init')
 
 # 2. About screen
 edit = _real_edit
