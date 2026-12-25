@@ -1,0 +1,132 @@
+From 18d884ecc0db0b8ae144170931b9f5fa7cabc257 Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Fri, 25 Dec 2026 14:23:46 +0000
+Subject: [PATCH 2/3] StarkOS v22: USB port security: enable reaches the hooks,
+ no gadget rebind while held disconnected
+
+UsbManager.setUsbDataSignal skipped ports whose HAL status was not DISABLED_FORCE, but the
+hooks intercept the HAL call so the status never says disabled: enable(true) was a no-op,
+halDisabledPorts kept the port and every PORTS_ENABLED was ignored. Always call the HAL when
+port security is supported.
+
+UsbDeviceManager restored default functions on every gadget disconnect, which rebinds the
+gadget HAL and raises the pull-up again while ports_disabled / charging-only_immediate hold it
+down (re-assert loop every 1-2 s). Skip those restores while the gadget is held disconnected.
+---
+ .../java/android/hardware/usb/UsbManager.java | 10 ++++++++-
+ .../policy/keyguard/UsbPortSecurityHooks.java | 16 ++++++++++++++
+ .../android/server/usb/UsbDeviceManager.java  | 22 ++++++++++++++++---
+ 3 files changed, 44 insertions(+), 4 deletions(-)
+
+diff --git a/core/java/android/hardware/usb/UsbManager.java b/core/java/android/hardware/usb/UsbManager.java
+index cfe5d3d62824..cf8cdc160faa 100644
+--- a/core/java/android/hardware/usb/UsbManager.java
++++ b/core/java/android/hardware/usb/UsbManager.java
+@@ -2020,7 +2020,10 @@ public class UsbManager {
+         List<UsbPort> changedPorts = new ArrayList<>();
+         for (int i = 0; i < usbPorts.size(); i++) {
+             UsbPort port = usbPorts.get(i);
+-            if (isPortDisabled(port) != disable) {
++            // StarkOS v22: with USB-C port security the HAL call is intercepted by
++            // UsbPortSecurityHooks, so the port status never reads DATA_STATUS_DISABLED_FORCE and
++            // an "enable" request would be skipped here. Always let it reach the hooks.
++            if (isPortSecuritySupported() || isPortDisabled(port) != disable) {
+                 changedPorts.add(port);
+                 if (port.enableUsbData(!disable) != UsbPort.ENABLE_USB_DATA_SUCCESS
+                         && revertOnFailure) {
+@@ -2033,6 +2036,11 @@ public class UsbManager {
+         return true;
+     }
+ 
++    private boolean isPortSecuritySupported() {
++        return mContext.getResources().getBoolean(
++                com.android.internal.R.bool.config_usbPortSecuritySupported);
++    }
++
+     private boolean isPortDisabled(UsbPort usbPort) {
+         return (getPortStatus(usbPort).getUsbDataStatus() & DATA_STATUS_DISABLED_FORCE)
+                 == DATA_STATUS_DISABLED_FORCE;
+diff --git a/services/core/java/com/android/server/policy/keyguard/UsbPortSecurityHooks.java b/services/core/java/com/android/server/policy/keyguard/UsbPortSecurityHooks.java
+index 94c00bfa907f..3be9fd61e133 100644
+--- a/services/core/java/com/android/server/policy/keyguard/UsbPortSecurityHooks.java
++++ b/services/core/java/com/android/server/policy/keyguard/UsbPortSecurityHooks.java
+@@ -384,6 +384,22 @@ public class UsbPortSecurityHooks {
+     // StarkOS v19: last state written to sys.port_security_mode, used to re-assert the gadget block
+     private static volatile String currentPortState;
+ 
++    /**
++     * StarkOS v22: true while init holds the gadget (the phone as a USB device, includes adb)
++     * disconnected: ports_disabled and charging-only_immediate. Any gadget HAL call that rebinds
++     * the UDC (restoring USB functions after the cable was unplugged, switch timeouts) raises the
++     * D+ pull-up again, which made UsbDeviceManager and the re-assert above fight each other
++     * every 1-2 s. UsbDeviceManager must not touch the gadget on its own while this is true.
++     */
++    public static boolean isGadgetHeldDisconnected() {
++        if (!isSupported()) {
++            return false;
++        }
++        String state = currentPortState;
++        return PortSecurityState.PORTS_DISABLED.equals(state)
++                || PortSecurityState.CHARGING_ONLY_IMMEDIATE.equals(state);
++    }
++
+     private static void setSecurityStateForAllPortsInner(Context ctx, String state) {
+         Slog.d(TAG, "setSecurityStateForAllPorts: " + state);
+         currentPortState = state;
+diff --git a/services/usb/java/com/android/server/usb/UsbDeviceManager.java b/services/usb/java/com/android/server/usb/UsbDeviceManager.java
+index c33291a64e03..50396ef37ec2 100644
+--- a/services/usb/java/com/android/server/usb/UsbDeviceManager.java
++++ b/services/usb/java/com/android/server/usb/UsbDeviceManager.java
+@@ -1389,6 +1389,17 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
+             return functions;
+         }
+ 
++        /** StarkOS v22: see UsbPortSecurityHooks.isGadgetHeldDisconnected(). */
++        protected boolean isGadgetHeldDisconnectedByPortSecurity() {
++            try {
++                return com.android.server.policy.keyguard.UsbPortSecurityHooks
++                        .isGadgetHeldDisconnected();
++            } catch (RuntimeException e) {
++                Slog.w(TAG, "isGadgetHeldDisconnected failed", e);
++                return false;
++            }
++        }
++
+         @Override
+         public void handleMessage(Message msg) {
+             switch (msg.what) {
+@@ -1409,7 +1420,12 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
+                         updateCurrentAccessory();
+                     }
+                     if (mBootCompleted) {
+-                        if (!mConnected && !hasMessages(MSG_ACCESSORY_MODE_ENTER_TIMEOUT)
++                        if (!mConnected && isGadgetHeldDisconnectedByPortSecurity()) {
++                            // StarkOS v22: restoring functions rebinds the gadget and raises the
++                            // pull-up that port security just dropped (1-2 s reconnect loop).
++                            Slog.d(TAG, "port security holds the gadget disconnected, "
++                                    + "not restoring default functions");
++                        } else if (!mConnected && !hasMessages(MSG_ACCESSORY_MODE_ENTER_TIMEOUT)
+                                 && !hasMessages(MSG_FUNCTION_SWITCH_TIMEOUT)) {
+                             // restore defaults when USB is disconnected
+                             if (!mScreenLocked
+@@ -2547,7 +2563,7 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
+                     operationId = sUsbOperationCount.incrementAndGet();
+                     Slog.e(TAG, "Set functions timed out! no reply from usb hal"
+                                 + " ,operationId:" + operationId);
+-                    if (msg.arg1 != 1) {
++                    if (msg.arg1 != 1 && !isGadgetHeldDisconnectedByPortSecurity()) {
+                         // If the screen is locked, we must not enable default data functions
+                         // on timeout to prevent lock-screen bypass.
+                         if (!isScreenLocked()) {
+@@ -2582,7 +2598,7 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
+                      * Dont force to default when the configuration is already set to default.
+                      */
+                     operationId = sUsbOperationCount.incrementAndGet();
+-                    if (msg.arg1 != 1) {
++                    if (msg.arg1 != 1 && !isGadgetHeldDisconnectedByPortSecurity()) {
+                         if (mCurrentFunctions == UsbManager.FUNCTION_ACCESSORY) {
+                             notifyAccessoryModeExit(operationId);
+                         } else {
+-- 
+2.43.0
+

@@ -1,0 +1,457 @@
+From 5c3bff54e6c8fb2f6bcc93864fc776879cc6a854 Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Fri, 25 Dec 2026 14:30:06 +0000
+Subject: [PATCH 3/3] StarkOS v22: Optimizing apps (X of N) notification and
+ Tap to restart after background dexopt
+
+Port of GrapheneOS platform_frameworks_base 8460b9494040 (BgDexoptUi). StarkOS changes: both channels
+low importance, progress notification dismissible (setOngoing(false) + delete intent stops further
+updates), the finished notification lists the optimized apps, every entry point catches Throwable
+so a failure only logs. Needs the art_v22 patch that calls PackageManagerLocal.onBgDexopt*.
+---
+ .../SystemNotificationChannels.java           |   8 +
+ core/res/res/values/public-ext.xml            |  12 +
+ core/res/res/values/string_ext.xml            |  16 ++
+ proto/src/system_messages.proto               |   4 +
+ services/api/current.txt                      |   2 +
+ .../com/android/server/ext/BgDexoptUi.java    | 254 ++++++++++++++++++
+ .../server/pm/PackageManagerLocal.java        |  10 +
+ .../pm/local/PackageManagerLocalImpl.java     |  22 ++
+ 8 files changed, 328 insertions(+)
+ create mode 100644 services/core/java/com/android/server/ext/BgDexoptUi.java
+
+diff --git a/core/java/com/android/internal/notification/SystemNotificationChannels.java b/core/java/com/android/internal/notification/SystemNotificationChannels.java
+index 414e7088da66..c93c3c41162a 100644
+--- a/core/java/com/android/internal/notification/SystemNotificationChannels.java
++++ b/core/java/com/android/internal/notification/SystemNotificationChannels.java
+@@ -301,6 +301,8 @@ public class SystemNotificationChannels {
+     public static final String MISSING_PERMISSION = "MISSING_PERMISSION";
+     public static final String EXPLOIT_PROTECTION = "EXPLOIT_PROTECTION";
+     public static final String SYSTEM_JOURNAL = "SYSTEM_JOURNAL";
++    public static final String BACKGROUND_DEXOPT_PROGRESS = "BACKGROUND_DEXOPT";
++    public static final String BACKGROUND_DEXOPT_COMPLETED = "BACKGROUND_DEXOPT_COMPLETED";
+ 
+     private static void extraChannels(Context ctx, List<NotificationChannel> dest) {
+         channel(ctx, MISSING_PERMISSION,
+@@ -311,6 +313,12 @@ public class SystemNotificationChannels {
+ 
+         channel(ctx, SYSTEM_JOURNAL, R.string.notif_ch_system_journal,
+             NotificationManager.IMPORTANCE_HIGH, true, dest);
++
++        // StarkOS v22: low importance (GrapheneOS: DEFAULT / HIGH)
++        channel(ctx, BACKGROUND_DEXOPT_PROGRESS, R.string.bg_dexopt_notif_ch_title,
++            NotificationManager.IMPORTANCE_LOW, true, dest);
++        channel(ctx, BACKGROUND_DEXOPT_COMPLETED, R.string.bg_dexopt_completed_notif_ch_title,
++            NotificationManager.IMPORTANCE_LOW, true, dest);
+     }
+ 
+     private static NotificationChannel channel(Context ctx, String id, int nameRes, int importance, boolean silent, List<NotificationChannel> dest) {
+diff --git a/core/res/res/values/public-ext.xml b/core/res/res/values/public-ext.xml
+index 2f785b818033..4a92b1e701cd 100644
+--- a/core/res/res/values/public-ext.xml
++++ b/core/res/res/values/public-ext.xml
+@@ -107,5 +107,17 @@
+         <public name="notif_storage_dcl_title"/>
+         <!-- @hide -->
+         <public name="notif_native_debug_title"/>
++        <!-- @hide -->
++        <public name="bg_dexopt_notif_ch_title"/>
++        <!-- @hide -->
++        <public name="bg_dexopt_notif_title"/>
++        <!-- @hide -->
++        <public name="bg_dexopt_notif_text"/>
++        <!-- @hide -->
++        <public name="bg_dexopt_completed_notif_ch_title"/>
++        <!-- @hide -->
++        <public name="bg_dexopt_completed_notif_title"/>
++        <!-- @hide -->
++        <public name="bg_dexopt_completed_notif_text"/>
+     </staging-public-group>
+ </resources>
+diff --git a/core/res/res/values/string_ext.xml b/core/res/res/values/string_ext.xml
+index b421b508827f..cb310b66d356 100644
+--- a/core/res/res/values/string_ext.xml
++++ b/core/res/res/values/string_ext.xml
+@@ -41,4 +41,20 @@
+     <string name="notif_native_debug_title">%1$s tried to use native code debugging</string>
+     <java-symbol type="string" name="notif_native_debug_title" />
+ 
++    <string name="bg_dexopt_notif_ch_title">Optimizing apps</string>
++    <java-symbol type="string" name="bg_dexopt_notif_ch_title" />
++
++    <string name="bg_dexopt_notif_title">Optimizing apps (%1$d of %2$d)</string>
++    <java-symbol type="string" name="bg_dexopt_notif_title" />
++    <string name="bg_dexopt_notif_text">Device performance might be slower until app optimization completes</string>
++    <java-symbol type="string" name="bg_dexopt_notif_text" />
++
++    <string name="bg_dexopt_completed_notif_ch_title">App optimization has completed</string>
++    <java-symbol type="string" name="bg_dexopt_completed_notif_ch_title" />
++
++    <string name="bg_dexopt_completed_notif_title">Tap to restart</string>
++    <java-symbol type="string" name="bg_dexopt_completed_notif_title" />
++    <string name="bg_dexopt_completed_notif_text">App optimization has completed. Tap to restart the apps that were optimized.</string>
++    <java-symbol type="string" name="bg_dexopt_completed_notif_text" />
++
+ </resources>
+diff --git a/proto/src/system_messages.proto b/proto/src/system_messages.proto
+index 1c1910be818c..6178ded54c15 100644
+--- a/proto/src/system_messages.proto
++++ b/proto/src/system_messages.proto
+@@ -322,6 +322,10 @@ message SystemMessage {
+     // Package: android
+     NOTE_MISSING_PERMISSION_OTHER_SENSORS = 500;
+ 
++    // See com.android.server.ext.BgDexoptUi
++    // Package: android
++    NOTE_BACKGROUND_DEXOPT = 501;
++
+     // ADD_NEW_IDS_ABOVE_THIS_LINE
+     // Legacy IDs with arbitrary values appear below
+     // Legacy IDs existed as stable non-conflicting constants prior to the O release
+diff --git a/services/api/current.txt b/services/api/current.txt
+index 1753bc736697..ddee8d435c97 100644
+--- a/services/api/current.txt
++++ b/services/api/current.txt
+@@ -85,6 +85,8 @@ package com.android.server.pm {
+ 
+   public interface PackageManagerLocal {
+     method public void addGosPackageStateChangeCallback(@NonNull com.android.server.pm.PackageManagerLocal.GosPackageStateChangeCallback);
++    method public void onBgDexoptCompleted(@Nullable Object, long);
++    method public void onBgDexoptProgressUpdate(long, int, int, int);
+     method public void reconcileSdkData(@Nullable String, @NonNull String, @NonNull java.util.List<String>, int, int, int, @NonNull String, int) throws java.io.IOException;
+     method public boolean removeGosPackageStateChangeCallback(@NonNull com.android.server.pm.PackageManagerLocal.GosPackageStateChangeCallback);
+     method @NonNull public com.android.server.pm.PackageManagerLocal.FilteredSnapshot withFilteredSnapshot();
+diff --git a/services/core/java/com/android/server/ext/BgDexoptUi.java b/services/core/java/com/android/server/ext/BgDexoptUi.java
+new file mode 100644
+index 000000000000..a56a2a40c613
+--- /dev/null
++++ b/services/core/java/com/android/server/ext/BgDexoptUi.java
+@@ -0,0 +1,254 @@
++package com.android.server.ext;
++
++import android.annotation.ElapsedRealtimeLong;
++import android.annotation.Nullable;
++import android.app.ActivityManager;
++import android.app.ActivityManager.RunningAppProcessInfo;
++import android.app.Notification;
++import android.app.NotificationManager;
++import android.content.Context;
++import android.content.Intent;
++import android.content.pm.ApplicationInfo;
++import android.content.pm.PackageManager;
++import android.content.pm.PackageManagerInternal;
++import android.os.Bundle;
++import android.os.SystemClock;
++import android.util.Slog;
++
++import com.android.internal.R;
++import com.android.internal.messages.nano.SystemMessageProto;
++import com.android.internal.notification.SystemNotificationChannels;
++import com.android.server.LocalServices;
++import com.android.server.art.model.DexoptResult;
++import com.android.server.pm.PackageManagerService;
++
++import java.util.ArrayList;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Map;
++import java.util.TreeSet;
++import java.util.stream.Collectors;
++
++import static java.util.Objects.requireNonNull;
++
++/**
++ * UI for the first background dexopt job after boot (GrapheneOS BgDexoptUi, StarkOS v22 changes):
++ * "Optimizing apps (X of N)" progress, then "Tap to restart" for the apps that were optimized.
++ * Both notifications are low importance and dismissible. Every entry point catches all
++ * Throwables: a notification failure must never reach system_server or the dexopt job.
++ */
++public class BgDexoptUi {
++    static final String TAG = BgDexoptUi.class.getSimpleName();
++
++    private static final int NOTIF_ID = SystemMessageProto.SystemMessage.NOTE_BACKGROUND_DEXOPT;
++    private static final int MAX_LISTED_APPS = 6;
++
++    // set when the user swipes the progress notification away: no further progress updates
++    private static volatile boolean progressDismissed;
++
++    public static void onBgDexoptProgressUpdate(PackageManagerService pm, @ElapsedRealtimeLong long start,
++                                                int percentage, int current, int total) {
++        try {
++            onBgDexoptProgressUpdateInner(pm, start, percentage, current, total);
++        } catch (Throwable t) {
++            Slog.e(TAG, "onBgDexoptProgressUpdate failed", t);
++        }
++    }
++
++    private static void onBgDexoptProgressUpdateInner(PackageManagerService pm, long start,
++                                                      int percentage, int current, int total) {
++        if (progressDismissed) {
++            return;
++        }
++        long elapsedMs = SystemClock.elapsedRealtime() - start;
++        if (elapsedMs < 15_000) {
++            Slog.d(TAG, "skipping progress update, elapsed time since start: " + elapsedMs + " ms");
++            return;
++        }
++
++        Context ctx = pm.getContext();
++
++        var b = new Notification.Builder(ctx, SystemNotificationChannels.BACKGROUND_DEXOPT_PROGRESS);
++        b.setSmallIcon(R.drawable.ic_update);
++        b.setContentTitle(ctx.getString(R.string.bg_dexopt_notif_title, current, total));
++        b.setContentText(ctx.getText(R.string.bg_dexopt_notif_text));
++        b.setProgress(total, current, false);
++        // StarkOS v22: dismissible (GrapheneOS made it ongoing)
++        b.setOngoing(false);
++        b.setOnlyAlertOnce(true);
++        b.setDeleteIntent(IntentReceiver.getPendingIntent(
++                ProgressDismissedReceiver.class, ProgressDismissedReceiver::new, null, ctx));
++        showNotif(ctx, b);
++    }
++
++    static class ProgressDismissedReceiver extends IntentReceiver {
++        @Override
++        public void onReceive(Context ctx, Bundle args) {
++            progressDismissed = true;
++        }
++    }
++
++    // null result indicates an error, durationMs parameter is invalid in that case
++    public static void onBgDexoptCompleted(PackageManagerService pm, @Nullable Map<Integer, DexoptResult> resultsByPass, long durationMs) {
++        try {
++            onBgDexoptCompletedInner(pm, resultsByPass, durationMs);
++        } catch (Throwable t) {
++            Slog.e(TAG, "onBgDexoptCompleted failed", t);
++        }
++    }
++
++    private static void onBgDexoptCompletedInner(PackageManagerService pm, @Nullable Map<Integer, DexoptResult> resultsByPass, long durationMs) {
++        Context ctx = pm.getContext();
++
++        var notifM = ctx.getSystemService(NotificationManager.class);
++        if (notifM != null) {
++            notifM.cancel(NOTIF_ID);
++        }
++        progressDismissed = false;
++
++        if (resultsByPass == null) {
++            return;
++        }
++
++        HashSet<String> changedPackages = getChangedPackages(resultsByPass);
++
++        Slog.d(TAG, "onBgDexoptCompleted: number of changedPackages: " + changedPackages.size());
++
++        if (changedPackages.isEmpty()) {
++            return;
++        }
++
++        // in case user doesn't tap on the notification
++        try {
++            killProcessesWhenImperceptible(ctx, changedPackages);
++        } catch (Throwable t) {
++            Slog.e(TAG, "killProcessesWhenImperceptible failed", t);
++        }
++
++        var b = new Notification.Builder(ctx, SystemNotificationChannels.BACKGROUND_DEXOPT_COMPLETED);
++        b.setSmallIcon(R.drawable.ic_pending);
++        b.setContentTitle(ctx.getText(R.string.bg_dexopt_completed_notif_title));
++        String text = ctx.getString(R.string.bg_dexopt_completed_notif_text);
++        String apps = getAppLabels(ctx, changedPackages);
++        if (!apps.isEmpty()) {
++            text = text + "\n" + apps;
++        }
++        b.setContentText(ctx.getText(R.string.bg_dexopt_completed_notif_title));
++        b.setStyle(new Notification.BigTextStyle().bigText(text));
++        b.setAutoCancel(true);
++
++        var args = new Bundle();
++        args.putStringArrayList(Intent.EXTRA_PACKAGES, new ArrayList<>(changedPackages));
++        b.setContentIntent(IntentReceiver.getPendingIntent(
++                NotifActionReceiver.class, NotifActionReceiver::new, args, ctx));
++
++        showNotif(ctx, b);
++    }
++
++    static class NotifActionReceiver extends IntentReceiver {
++        @Override
++        public void onReceive(Context ctx, Bundle args) {
++            try {
++                HashSet<String> set = new HashSet<>(args.getStringArrayList(Intent.EXTRA_PACKAGES));
++                var am = requireNonNull(ctx.getSystemService(ActivityManager.class));
++
++                for (RunningAppProcessInfo proc : getDependantAppProcesses(am, set)) {
++                    am.killUid(proc.uid, "bg-dexopt-completed");
++                }
++            } catch (Throwable t) {
++                Slog.e(TAG, "restart of optimized apps failed", t);
++            }
++        }
++    }
++
++    private static String getAppLabels(Context ctx, HashSet<String> pkgs) {
++        var labels = new TreeSet<String>();
++        PackageManager pm = ctx.getPackageManager();
++        for (String pkg : pkgs) {
++            try {
++                ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
++                labels.add(pm.getApplicationLabel(ai).toString());
++            } catch (Throwable t) {
++                labels.add(pkg);
++            }
++        }
++        var sb = new StringBuilder();
++        int i = 0;
++        for (String l : labels) {
++            if (i == MAX_LISTED_APPS) {
++                sb.append(", +").append(labels.size() - MAX_LISTED_APPS);
++                break;
++            }
++            if (i++ > 0) {
++                sb.append(", ");
++            }
++            sb.append(l);
++        }
++        return sb.toString();
++    }
++
++    private static void killProcessesWhenImperceptible(Context ctx, HashSet<String> changedPackages) {
++        var am = requireNonNull(ctx.getSystemService(ActivityManager.class));
++        List<RunningAppProcessInfo> affected = getDependantAppProcesses(am, changedPackages);
++        int[] pids = affected.stream().mapToInt(e -> e.pid).toArray();
++        am.killProcessesWhenImperceptible(pids, "imperceptible-after-bg-dexopt");
++    }
++
++    private static HashSet<String> getChangedPackages(Map<Integer, DexoptResult> resultsByPass) {
++        var pm = LocalServices.getService(PackageManagerInternal.class);
++
++        var set = new HashSet<String>(200);
++
++        for (DexoptResult dexoptResult : resultsByPass.values()) {
++            var results = dexoptResult.getPackageDexoptResults();
++
++            for (DexoptResult.PackageDexoptResult r : results) {
++                if (!r.hasUpdatedArtifacts()) {
++                    continue;
++                }
++
++                String pkgName = r.getPackageName();
++                var psi = pm.getPackageStateInternal(pkgName);
++                if (psi == null || psi.isSystem()) {
++                    continue;
++                }
++                for (DexoptResult.DexContainerFileDexoptResult cr : r.getDexContainerFileDexoptResults()) {
++                    Slog.d(TAG, cr.toString());
++                    if (cr.getDexContainerFile().endsWith("base.apk") && cr.getStatus() == DexoptResult.DEXOPT_PERFORMED) {
++                        set.add(r.getPackageName());
++                        break;
++                    }
++                }
++            }
++        }
++
++        return set;
++    }
++
++    private static List<RunningAppProcessInfo> getDependantAppProcesses(ActivityManager am, HashSet<String> pkgs) {
++        return am.getRunningAppProcesses().stream()
++            .filter(proc -> containsAny(pkgs, proc.pkgList) || containsAny(pkgs, proc.pkgDeps))
++            .collect(Collectors.toList());
++    }
++
++    private static void showNotif(Context ctx, Notification.Builder notif) {
++        var nm = ctx.getSystemService(NotificationManager.class);
++        if (nm == null) {
++            Slog.e(TAG, "NotificationManager is null");
++        } else {
++            nm.notify(NOTIF_ID, notif.build());
++        }
++    }
++
++    private static boolean containsAny(HashSet<String> set, @Nullable String[] arr) {
++        if (arr == null) {
++            return false;
++        }
++        for (String s : arr) {
++            if (set.contains(s)) {
++                return true;
++            }
++        }
++        return false;
++    }
++}
+diff --git a/services/core/java/com/android/server/pm/PackageManagerLocal.java b/services/core/java/com/android/server/pm/PackageManagerLocal.java
+index 694c24cd278b..61babacd85e8 100644
+--- a/services/core/java/com/android/server/pm/PackageManagerLocal.java
++++ b/services/core/java/com/android/server/pm/PackageManagerLocal.java
+@@ -16,6 +16,7 @@
+ 
+ package com.android.server.pm;
+ 
++import android.annotation.ElapsedRealtimeLong;
+ import android.annotation.IntDef;
+ import android.annotation.NonNull;
+ import android.annotation.Nullable;
+@@ -292,4 +293,13 @@ public interface PackageManagerLocal {
+         @Override
+         void close();
+     }
++
++    /** StarkOS v22 (GrapheneOS): progress of the first background dexopt job after boot. */
++    void onBgDexoptProgressUpdate(@ElapsedRealtimeLong long start, int percentage, int current, int total);
++
++    /** StarkOS v22 (GrapheneOS): the first background dexopt job after boot has finished. */
++    void onBgDexoptCompleted(
++            // Map<Integer, com.android.server.art.model.DexoptResult>
++            @Nullable Object dexOptResultByPass,
++            long durationMs);
+ }
+diff --git a/services/core/java/com/android/server/pm/local/PackageManagerLocalImpl.java b/services/core/java/com/android/server/pm/local/PackageManagerLocalImpl.java
+index 44c3ddc0628e..6eaf916cd897 100644
+--- a/services/core/java/com/android/server/pm/local/PackageManagerLocalImpl.java
++++ b/services/core/java/com/android/server/pm/local/PackageManagerLocalImpl.java
+@@ -17,6 +17,7 @@
+ package com.android.server.pm.local;
+ 
+ import android.annotation.CallSuper;
++import android.annotation.ElapsedRealtimeLong;
+ import android.annotation.NonNull;
+ import android.annotation.Nullable;
+ import android.annotation.UserIdInt;
+@@ -28,6 +29,8 @@ import android.os.UserHandle;
+ import android.util.ArrayMap;
+ import android.util.apk.ApkSignatureVerifier;
+ 
++import com.android.server.art.model.DexoptResult;
++import com.android.server.ext.BgDexoptUi;
+ import com.android.server.pm.Computer;
+ import com.android.server.pm.PackageManagerLocal;
+ import com.android.server.pm.PackageManagerService;
+@@ -331,4 +334,23 @@ public class PackageManagerLocalImpl implements PackageManagerLocal {
+             return mFilteredPackageStates;
+         }
+     }
++
++    @Override
++    public void onBgDexoptProgressUpdate(@ElapsedRealtimeLong long start, int percentage, int current, int total) {
++        BgDexoptUi.onBgDexoptProgressUpdate(mService, start, percentage, current, total);
++    }
++
++    @Override
++    @SuppressWarnings("unchecked")
++    public void onBgDexoptCompleted(@Nullable Object dexOptResultByPass, long durationMs) {
++        // DexoptResult can't be used as a parameter in the PackageManagerLocal interface, it's
++        // declared in libartservice
++        Map<Integer, DexoptResult> res = null;
++        try {
++            res = (Map<Integer, DexoptResult>) dexOptResultByPass;
++        } catch (ClassCastException e) {
++            android.util.Slog.e("PackageManagerLocalImpl", "onBgDexoptCompleted: bad argument", e);
++        }
++        BgDexoptUi.onBgDexoptCompleted(mService, res, durationMs);
++    }
+ }
+-- 
+2.43.0
+

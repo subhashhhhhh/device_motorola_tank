@@ -1,0 +1,249 @@
+From b64d012365ee80ca699054ae3073679a3d8ece46 Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Fri, 25 Dec 2026 14:30:06 +0000
+Subject: [PATCH] StarkOS v22: ART service: first background dexopt job after
+ boot with progress/finished hooks
+
+Port of GrapheneOS platform_art 51c08d8fd7 (start BackgroundDexoptJob at boot), 741eacd8bc
+(report progress to PackageManager: DexoptHooks) and 544fee9b5b (skip packages that are already
+speed so X of N is accurate). StarkOS changes: boot run once per process and after the
+pm.dexopt.disable_bg_dexopt check, every hook wrapped so that a UI failure only logs, ArtManagerLocal
+may be absent.
+---
+ .../server/art/BackgroundDexoptJob.java       | 29 ++++++++
+ .../com/android/server/art/DexoptHelper.java  | 16 ++++-
+ .../com/android/server/art/DexoptHooks.java   | 67 +++++++++++++++++++
+ .../com/android/server/art/ReasonMapping.java | 39 ++++++++++-
+ 4 files changed, 146 insertions(+), 5 deletions(-)
+ create mode 100644 libartservice/service/java/com/android/server/art/DexoptHooks.java
+
+diff --git a/libartservice/service/java/com/android/server/art/BackgroundDexoptJob.java b/libartservice/service/java/com/android/server/art/BackgroundDexoptJob.java
+index f3c7473864..5d277b660b 100644
+--- a/libartservice/service/java/com/android/server/art/BackgroundDexoptJob.java
++++ b/libartservice/service/java/com/android/server/art/BackgroundDexoptJob.java
+@@ -168,6 +168,10 @@ public class BackgroundDexoptJob implements ArtServiceJobInterface {
+         return true;
+     }
+ 
++    /** StarkOS v22: the boot-time run of the job is started once per process. */
++    private static final java.util.concurrent.atomic.AtomicBoolean sStartedAtBoot =
++            new java.util.concurrent.atomic.AtomicBoolean(false);
++
+     /** Handles {@link ArtManagerLocal#scheduleBackgroundDexoptJob()}. */
+     public @ScheduleStatus int schedule(@NonNull JobType jobType) {
+         if (this != BackgroundDexoptJobService.getJob(jobType.getJobId())) {
+@@ -179,6 +183,31 @@ public class BackgroundDexoptJob implements ArtServiceJobInterface {
+             return ArtFlags.SCHEDULE_DISABLED_BY_SYSPROP;
+         }
+ 
++        // StarkOS v22 (GrapheneOS 51c08d8fd7, 741eacd8bc): run the background dexopt job once right
++        // after boot. After an OTA, user apps are speed-profile from boot-after-ota and need
++        // "speed"; the job reports progress and the finished packages to the package manager UI.
++        if (jobType == JobType.BG_DEXOPT && sStartedAtBoot.compareAndSet(false, true)) {
++            try {
++                start(jobType).thenAcceptAsync(result -> {
++                    try {
++                        Map<Integer, DexoptResult> dr = null;
++                        long durationMs = 0L;
++                        if (result instanceof CompletedResult r) {
++                            dr = r.dexoptResultByPass();
++                            for (Long v : r.durationMsByPass().values()) {
++                                durationMs += v.longValue();
++                            }
++                        }
++                        mInjector.getPackageManagerLocal().onBgDexoptCompleted(dr, durationMs);
++                    } catch (Throwable t) {
++                        AsLog.e("Failed to report the finished boot-time dexopt job", t);
++                    }
++                });
++            } catch (RuntimeException e) {
++                AsLog.e("Failed to start the boot-time dexopt job", e);
++            }
++        }
++
+         // Don't set requires device idle for the post-UR job.
+         JobInfo.Builder builder =
+                 new JobInfo
+diff --git a/libartservice/service/java/com/android/server/art/DexoptHelper.java b/libartservice/service/java/com/android/server/art/DexoptHelper.java
+index 5b231a4c07..f711571fb2 100644
+--- a/libartservice/service/java/com/android/server/art/DexoptHelper.java
++++ b/libartservice/service/java/com/android/server/art/DexoptHelper.java
+@@ -58,6 +58,7 @@ import java.util.Queue;
+ import java.util.Set;
+ import java.util.concurrent.CompletableFuture;
+ import java.util.concurrent.Executor;
++import java.util.concurrent.Executors;
+ import java.util.concurrent.atomic.AtomicInteger;
+ import java.util.function.Consumer;
+ import java.util.function.Function;
+@@ -103,10 +104,9 @@ public class DexoptHelper {
+             @NonNull List<String> packageNames, @NonNull DexoptParams params,
+             @NonNull CancellationSignal cancellationSignal, @NonNull Executor dexoptExecutor,
+             @Nullable Executor progressCallbackExecutor,
+-            @Nullable Consumer<OperationProgress> progressCallback) {
++            @Nullable Consumer<OperationProgress> origProgressCallback) {
+         Integer overallStatus =
+                 cancellationSignal.isCanceled() ? DexoptResult.DEXOPT_CANCELLED : null;
+-
+         List<PackageState> pkgStates = getPackageStates(snapshot, packageNames,
+                 (params.getFlags() & ArtFlags.FLAG_SHOULD_INCLUDE_DEPENDENCIES) != 0);
+         // TODO(jiakaiz): Find out whether this is still needed.
+@@ -148,7 +148,19 @@ public class DexoptHelper {
+                 }, dexoptExecutor));
+             }
+ 
++            Consumer<OperationProgress> progressCallback =
++                DexoptHooks.maybeWrapDexoptProgressCallback(params, origProgressCallback);
++
+             if (progressCallback != null) {
++                if (progressCallbackExecutor == null) {
++                    if (origProgressCallback == progressCallback) {
++                        // this is not a wrapper progress callback, and caller hasn't supplied the
++                        // executor
++                        throw new NullPointerException("progressCallbackExecutor");
++                    }
++                    progressCallbackExecutor = Executors.newSingleThreadExecutor();
++                }
++
+                 CompletableFuture.runAsync(() -> {
+                     progressCallback.accept(OperationProgress.create(
+                             0 /* current */, futures.size(), null /* packageDexoptResult */));
+diff --git a/libartservice/service/java/com/android/server/art/DexoptHooks.java b/libartservice/service/java/com/android/server/art/DexoptHooks.java
+new file mode 100644
+index 0000000000..896c24a4b2
+--- /dev/null
++++ b/libartservice/service/java/com/android/server/art/DexoptHooks.java
+@@ -0,0 +1,67 @@
++package com.android.server.art;
++
++import android.annotation.Nullable;
++import android.os.SystemClock;
++import android.util.Slog;
++
++import com.android.server.LocalManagerRegistry;
++import com.android.server.art.model.DexoptParams;
++import com.android.server.art.model.OperationProgress;
++import com.android.server.pm.PackageManagerLocal;
++
++import java.util.Objects;
++import java.util.concurrent.atomic.AtomicBoolean;
++import java.util.function.Consumer;
++
++class DexoptHooks {
++    static final String TAG = DexoptHooks.class.getSimpleName();
++
++    static AtomicBoolean shouldWrapBgDexoptProgressCallback = new AtomicBoolean(true);
++
++    @Nullable
++    static Consumer<OperationProgress> maybeWrapDexoptProgressCallback(
++            DexoptParams params, @Nullable Consumer<OperationProgress> orig) {
++
++        switch (params.getReason()) {
++            case ReasonMapping.REASON_BG_DEXOPT:
++                if (shouldWrapBgDexoptProgressCallback.getAndSet(false)) {
++                    break;
++                }
++                return orig;
++            default:
++                return orig;
++        }
++
++        final long start = SystemClock.elapsedRealtime();
++
++        // StarkOS v22: the progress UI is optional, a failure here must never affect the dexopt
++        final PackageManagerLocal pm;
++        try {
++            pm = Objects.requireNonNull(LocalManagerRegistry.getManager(PackageManagerLocal.class));
++        } catch (RuntimeException e) {
++            Slog.e(TAG, "no PackageManagerLocal, progress UI disabled", e);
++            return orig;
++        }
++
++        Consumer<OperationProgress> res = progress -> {
++            if (orig != null) {
++                orig.accept(progress);
++            }
++
++            try {
++                String reason = params.getReason();
++
++                Slog.d(TAG, "onDexoptProgress: reason " + reason + ", " + progress);
++
++                switch (reason) {
++                    case ReasonMapping.REASON_BG_DEXOPT ->
++                        pm.onBgDexoptProgressUpdate(start, progress.getPercentage(), progress.getCurrent(), progress.getTotal());
++                }
++            } catch (Throwable t) {
++                Slog.e(TAG, "progress UI update failed", t);
++            }
++        };
++
++        return res;
++    }
++}
+diff --git a/libartservice/service/java/com/android/server/art/ReasonMapping.java b/libartservice/service/java/com/android/server/art/ReasonMapping.java
+index 6ba1872c0c..835414f468 100644
+--- a/libartservice/service/java/com/android/server/art/ReasonMapping.java
++++ b/libartservice/service/java/com/android/server/art/ReasonMapping.java
+@@ -31,8 +31,10 @@ import androidx.annotation.RequiresApi;
+ 
+ import com.android.art.rw.flags.Flags;
+ import com.android.internal.annotations.VisibleForTesting;
++import com.android.server.LocalManagerRegistry;
+ import com.android.server.art.model.ArtFlags;
+ import com.android.server.art.model.ArtFlags.PriorityClassApi;
++import com.android.server.art.model.DexoptStatus;
+ import com.android.server.art.utils.Utils;
+ import com.android.server.art.utils.Utils.Clock;
+ import com.android.server.pm.PackageManagerLocal;
+@@ -259,13 +261,44 @@ public class ReasonMapping {
+         var appHibernationManager = mInjector.getAppHibernationManager();
+         long now = mInjector.getClock().currentTimeMillis();
+ 
++        // StarkOS v22: null in processes without ArtManagerLocal: then nothing is skipped early
++        ArtManagerLocal artManager = LocalManagerRegistry.getManager(ArtManagerLocal.class);
++
+         Stream<PackageInfo> packages =
+                 snapshot.getPackageStates()
+                         .values()
+                         .stream()
+-                        // Filter out hibernating packages even if the reason is REASON_INACTIVE.
+-                        // This is because artifacts for hibernating packages are already deleted.
+-                        .filter(pkgState -> Utils.canDexoptPackage(pkgState, appHibernationManager))
++                        .filter(pkgState -> {
++                            // Filter out hibernating packages even if the reason is REASON_INACTIVE.
++                            // This is because artifacts for hibernating packages are already deleted.
++                            if (!Utils.canDexoptPackage(pkgState, appHibernationManager)) {
++                                return false;
++                            }
++                            if (artManager == null
++                                    || reason.equals(ReasonMapping.REASON_PRE_REBOOT_DEXOPT)
++                                    || reason.equals(ReasonMapping.REASON_PRE_REBOOT_DEXOPT_SYNC)) {
++                                // pre-reboot dexopt runs ART code from next OTA update, it doesn't
++                                // have access to system_server code that is called below
++                                return true;
++                            }
++
++                            // StarkOS v22 (GrapheneOS 544fee9b5b): skip packages that are already
++                            // "speed" early so that the job progress (X of N) is accurate. Any
++                            // error here keeps the package in the list (dexopt decides later).
++                            try {
++                                List<DexoptStatus.DexContainerFileDexoptStatus> statuses =
++                                        artManager.getDexoptStatus(snapshot, pkgState.getPackageName())
++                                                .getDexContainerFileDexoptStatuses();
++                                for (var s : statuses) {
++                                    if (!"speed".equals(s.getCompilerFilter())) {
++                                        return true;
++                                    }
++                                }
++                                return statuses.isEmpty();
++                            } catch (RuntimeException e) {
++                                return true;
++                            }
++                        })
+                         .map(pkgState
+                                 -> new PackageInfo(pkgState,
+                                         Utils.getPackageLastActiveTime(pkgState,
+-- 
+2.43.0
+

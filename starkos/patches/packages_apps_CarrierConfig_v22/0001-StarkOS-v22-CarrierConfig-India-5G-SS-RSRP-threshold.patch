@@ -1,0 +1,412 @@
+From 300eaa92a50a4ae3b619656a03d8c03fe2bf36ee Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Fri, 25 Dec 2026 14:25:06 +0000
+Subject: [PATCH] StarkOS v22: CarrierConfig: India 5G SS-RSRP thresholds
+ -115/-105/-95/-85 for Jio and Airtel
+
+vendor.xml is read last by DefaultCarrierConfigService (after the carrierid assets), so it wins.
+Jio: cid 2018, 405-840 and 405-854..874. Airtel: cid 1961 and its 404/405 MNCs. VoNR untouched.
+
+Change-Id: I970b418ce56a7013006e573c5a4cc267f74598af
+---
+ res/xml/vendor.xml | 387 ++++++++++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 386 insertions(+), 1 deletion(-)
+
+diff --git a/res/xml/vendor.xml b/res/xml/vendor.xml
+index 58a87d8..a3b0b7c 100644
+--- a/res/xml/vendor.xml
++++ b/res/xml/vendor.xml
+@@ -3,4 +3,389 @@
+      filtering rules are the same as those in carrier_config*.xml files. This
+      file is read after any specific config file from the assets folder, so it
+      must use explicit filters for MCC ad MNC if that is desired. -->
+-<carrier_config_list />
++<!-- StarkOS v22: India 5G signal bars. The AOSP default SS-RSRP thresholds (-110/-90/-80/-65) show
++     one bar at -92 dBm on Jio and Airtel. This file is read last (DefaultCarrierConfigService.loadConfig:
++     vendor_defaults.xml, then the assets/carrier_config_carrierid_* file, then vendor.xml with putAll),
++     so these values win over the assets. Only the SS-RSRP array is set; VoNR keys are untouched.
++     Reliance Jio: carrier id 2018, MCC 405 MNC 840 and 854-874.
++     Bharti Airtel: carrier id 1961, MCC 404 / 405 MNCs from carrier_list.textpb. -->
++<carrier_config_list>
++    <!-- Reliance Jio -->
++    <carrier_config cid="2018" name="Reliance Jio">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="405" mnc="840">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="405" mnc="854">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="405" mnc="855">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="405" mnc="856">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="405" mnc="857">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="405" mnc="858">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="405" mnc="859">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="405" mnc="860">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="405" mnc="861">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="405" mnc="862">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="405" mnc="863">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="405" mnc="864">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="405" mnc="865">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="405" mnc="866">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="405" mnc="867">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="405" mnc="868">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="405" mnc="869">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="405" mnc="870">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="405" mnc="871">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="405" mnc="872">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="405" mnc="873">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="405" mnc="874">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <!-- Bharti Airtel India -->
++    <carrier_config cid="1961" name="Airtel">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="404" mnc="02">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="404" mnc="03">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="404" mnc="10">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="404" mnc="16">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="404" mnc="31">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="404" mnc="40">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="404" mnc="45">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="404" mnc="49">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="404" mnc="70">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="404" mnc="90">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="404" mnc="92">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="404" mnc="93">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="404" mnc="94">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="404" mnc="95">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="404" mnc="96">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="404" mnc="97">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="404" mnc="98">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="405" mnc="51">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="405" mnc="52">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="405" mnc="53">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="405" mnc="54">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="405" mnc="55">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++    <carrier_config mcc="405" mnc="56">
++        <int-array name="5g_nr_ssrsrp_thresholds_int_array" num="4">
++            <item value="-115" />
++            <item value="-105" />
++            <item value="-95" />
++            <item value="-85" />
++        </int-array>
++    </carrier_config>
++</carrier_config_list>
+-- 
+2.43.0
+

@@ -1,0 +1,11 @@
+// StarkCamera (com.stark.camera) as a preinstalled product app, kept with its own signature (presigned).
+// The APK is copied here from /work/prebuilt/camera/Camera.apk by /work/build.sh after a sha256, package name,
+// intent (IMAGE_CAPTURE, VIDEO_CAPTURE, STILL_IMAGE_CAMERA_SECURE) and signature check. Not committed.
+android_app_import {
+    name: "StarkCamera",
+    apk: "com.stark.camera.apk",
+    presigned: true,
+    preprocessed: true,
+    product_specific: true,
+    dex_preopt: { enabled: false },
+}

@@ -108,6 +108,10 @@ PRODUCT_PACKAGES += \
     VanadiumWebView \
     VanadiumConfig
 
+# v22: StarkCamera replaces Aperture (build.sh checks and copies the APK, see starkos/camera/Android.bp)
+PRODUCT_PACKAGES += \
+    StarkCamera
+
 # Bigger log buffers (debugging: 256K lost the Dec 12 vold hang)
 # persist.logd.size from build.prop is ignored at logd start; ro.logd.size is read at boot
 PRODUCT_PRODUCT_PROPERTIES += ro.logd.size=16M
