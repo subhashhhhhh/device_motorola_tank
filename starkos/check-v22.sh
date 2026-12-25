@@ -43,7 +43,9 @@ SV=$(dexstr "$W/services.jar"); FW=$(dexstr "$W/framework.jar")
 # (1) CpuTracker: backoff string only exists in the v22 AppProfiler
 grep -qF 'StarkOS v22: CpuTracker delay <= 0 repeatedly' <<<"$SV" && ok "services.jar AppProfiler has the CpuTracker spin backoff" || fail "services.jar lacks the v22 CpuTracker fix"
 # (2) USB port lock
-grep -qF 'port security holds the gadget disconnected, not restoring default functions' <<<"$SV" && ok "services.jar UsbDeviceManager does not restore functions while the gadget is held disconnected" || fail "services.jar lacks the v22 UsbDeviceManager guard"
+grep -qF 'port security holds the gadget disconnected, deferring the restore of the default functions' <<<"$SV" && ok "services.jar UsbDeviceManager defers the restore while the gadget is held disconnected" || fail "services.jar lacks the v22 UsbDeviceManager guard"
+grep -qF 'port security hold ended, restoring the default USB functions' <<<"$SV" && grep -qF 'timed out waiting for the deferred USB function restore' <<<"$SV" && grep -qF 'deferred restore of the default functions failed' <<<"$SV" \
+  && ok "services.jar applies the deferred default functions when the hold ends" || fail "services.jar lacks the v22 deferred USB function restore"
 grep -qF 'isPortSecuritySupported' <<<"$FW" && ok "framework.jar UsbManager lets enable reach the hooks" || fail "framework.jar lacks the v22 UsbManager change"
 grep -qF 'isGadgetHeldDisconnected failed' <<<"$SV" && ok "services.jar has UsbPortSecurityHooks.isGadgetHeldDisconnected callers" || fail "services.jar lacks isGadgetHeldDisconnected guard"
 # (4) Optimizing apps notification: framework strings + channels, services UI, ART hooks

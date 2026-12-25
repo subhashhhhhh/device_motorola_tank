@@ -1,4 +1,4 @@
-From 18d884ecc0db0b8ae144170931b9f5fa7cabc257 Mon Sep 17 00:00:00 2001
+From b355b85a3757d37e5f2c4e112216870b4d5350c5 Mon Sep 17 00:00:00 2001
 From: StarkOS <build@starkos>
 Date: Fri, 25 Dec 2026 14:23:46 +0000
 Subject: [PATCH 2/3] StarkOS v22: USB port security: enable reaches the hooks,
@@ -11,12 +11,18 @@ port security is supported.
 
 UsbDeviceManager restored default functions on every gadget disconnect, which rebinds the
 gadget HAL and raises the pull-up again while ports_disabled / charging-only_immediate hold it
-down (re-assert loop every 1-2 s). Skip those restores while the gadget is held disconnected.
+down (re-assert loop every 1-2 s). Skip those restores while the gadget is held disconnected,
+remember that one was skipped (disconnect, set-functions timeout, function-switch timeout) and
+perform it when the hold ends: UsbPortSecurityHooks publishes the new state, then tells
+UsbDeviceManager (GadgetHoldListener) and waits, bounded to 2 s, until the restore has been
+applied, then writes sys.port_security_mode so init can reconnect. Every setEnabledFunctions()
+clears the pending flag, so an explicit choice made after the skipped restore wins. All function
+state stays on the USB handler thread.
 ---
- .../java/android/hardware/usb/UsbManager.java | 10 ++++++++-
- .../policy/keyguard/UsbPortSecurityHooks.java | 16 ++++++++++++++
- .../android/server/usb/UsbDeviceManager.java  | 22 ++++++++++++++++---
- 3 files changed, 44 insertions(+), 4 deletions(-)
+ .../java/android/hardware/usb/UsbManager.java |  10 +-
+ .../policy/keyguard/UsbPortSecurityHooks.java |  51 ++++++
+ .../android/server/usb/UsbDeviceManager.java  | 145 ++++++++++++++++--
+ 3 files changed, 194 insertions(+), 12 deletions(-)
 
 diff --git a/core/java/android/hardware/usb/UsbManager.java b/core/java/android/hardware/usb/UsbManager.java
 index cfe5d3d62824..cf8cdc160faa 100644
@@ -47,10 +53,10 @@ index cfe5d3d62824..cf8cdc160faa 100644
          return (getPortStatus(usbPort).getUsbDataStatus() & DATA_STATUS_DISABLED_FORCE)
                  == DATA_STATUS_DISABLED_FORCE;
 diff --git a/services/core/java/com/android/server/policy/keyguard/UsbPortSecurityHooks.java b/services/core/java/com/android/server/policy/keyguard/UsbPortSecurityHooks.java
-index 94c00bfa907f..3be9fd61e133 100644
+index 94c00bfa907f..430fb6e880fd 100644
 --- a/services/core/java/com/android/server/policy/keyguard/UsbPortSecurityHooks.java
 +++ b/services/core/java/com/android/server/policy/keyguard/UsbPortSecurityHooks.java
-@@ -384,6 +384,22 @@ public class UsbPortSecurityHooks {
+@@ -384,12 +384,63 @@ public class UsbPortSecurityHooks {
      // StarkOS v19: last state written to sys.port_security_mode, used to re-assert the gadget block
      private static volatile String currentPortState;
  
@@ -70,14 +76,122 @@ index 94c00bfa907f..3be9fd61e133 100644
 +                || PortSecurityState.CHARGING_ONLY_IMMEDIATE.equals(state);
 +    }
 +
++    /**
++     * StarkOS v22: UsbDeviceManager registers here to be told BEFORE a hold on the gadget ends
++     * (ports_disabled / charging-only_immediate to any other state), so that it can first apply the
++     * default USB functions it did not restore while the gadget was held.
++     */
++    public interface GadgetHoldListener {
++        /** Called on the UsbPortSecurityHooks thread. May block for a short time (bounded). */
++        void onGadgetHoldEnding();
++    }
++
++    private static volatile GadgetHoldListener gadgetHoldListener;
++
++    public static void setGadgetHoldListener(@Nullable GadgetHoldListener listener) {
++        gadgetHoldListener = listener;
++    }
++
++    private static boolean isHeldState(@Nullable String state) {
++        return PortSecurityState.PORTS_DISABLED.equals(state)
++                || PortSecurityState.CHARGING_ONLY_IMMEDIATE.equals(state);
++    }
++
      private static void setSecurityStateForAllPortsInner(Context ctx, String state) {
          Slog.d(TAG, "setSecurityStateForAllPorts: " + state);
++        final String prevState = currentPortState;
++        // Order matters: currentPortState is published first, so a UsbDeviceManager message that
++        // still sees "held" was queued before the notification below and is handled before it.
          currentPortState = state;
+ 
+         setDenyNewUsb2(ctx, !state.equals(PortSecurityState.PORTS_ENABLED));
+ 
++        if (isHeldState(prevState) && !isHeldState(state)) {
++            GadgetHoldListener l = gadgetHoldListener;
++            if (l != null) {
++                try {
++                    l.onGadgetHoldEnding();
++                } catch (Throwable t) {
++                    Slog.e(TAG, "gadget hold listener failed", t);
++                }
++            }
++        }
++
+         try {
+             SystemProperties.set("sys.port_security_mode", state);
+         } catch (RuntimeException e) {
 diff --git a/services/usb/java/com/android/server/usb/UsbDeviceManager.java b/services/usb/java/com/android/server/usb/UsbDeviceManager.java
-index c33291a64e03..50396ef37ec2 100644
+index c33291a64e03..fee746408e41 100644
 --- a/services/usb/java/com/android/server/usb/UsbDeviceManager.java
 +++ b/services/usb/java/com/android/server/usb/UsbDeviceManager.java
-@@ -1389,6 +1389,17 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
+@@ -200,6 +200,8 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
+     private static final int MSG_UPDATE_USB_SPEED = 22;
+     private static final int MSG_UPDATE_HAL_VERSION = 23;
+     private static final int MSG_USER_UNLOCKED_AFTER_BOOT = 24;
++    // StarkOS v22: the port security hold on the gadget is ending (obj = CountDownLatch)
++    private static final int MSG_PORT_HOLD_ENDED = 25;
+     private static final long FUNCTION_CTRL = 1 << 8;
+ 
+     // Delay for debouncing USB disconnects.
+@@ -394,6 +396,33 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
+         onKeyguardStateChanged(false);
+     }
+ 
++    /**
++     * StarkOS v22: called on the UsbPortSecurityHooks thread right before a hold on the gadget
++     * ends. Posts to the USB handler (which owns all function state, so there is no shared
++     * mutable state between the two threads) and waits, bounded, until the deferred restore has
++     * been applied, so that the next host never sees the previous host's functions.
++     */
++    private void onPortSecurityHoldEnding() {
++        UsbHandler handler = mHandler;
++        if (handler == null) {
++            return;
++        }
++        java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
++        if (!handler.sendMessage(handler.obtainMessage(MSG_PORT_HOLD_ENDED, latch))) {
++            return;
++        }
++        if (Looper.myLooper() == handler.getLooper()) {
++            return; // never wait for ourselves
++        }
++        try {
++            if (!latch.await(2, java.util.concurrent.TimeUnit.SECONDS)) {
++                Slog.w(TAG, "timed out waiting for the deferred USB function restore");
++            }
++        } catch (InterruptedException e) {
++            Thread.currentThread().interrupt();
++        }
++    }
++
+     public UsbDeviceManager(Context context, UsbAlsaManager alsaManager,
+             UsbSettingsManager settingsManager, UsbPermissionManager permissionManager) {
+         mContext = context;
+@@ -520,6 +549,9 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
+         }
+ 
+         mHandler.handlerInitDone(operationId);
++        // StarkOS v22: apply the deferred default functions before port security releases the gadget
++        com.android.server.policy.keyguard.UsbPortSecurityHooks.setGadgetHoldListener(
++                this::onPortSecurityHoldEnding);
+ 
+         if (nativeIsStartRequested()) {
+             if (DEBUG) Slog.d(TAG, "accessory attached at boot");
+@@ -837,6 +869,13 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
+         protected long mScreenUnlockedFunctions;
+         protected boolean mBootCompleted;
+         protected boolean mCurrentFunctionsApplied;
++        // StarkOS v22: a restore of the default functions was skipped because port security held
++        // the gadget disconnected. Handler thread only. Cleared by every setEnabledFunctions()
++        // (an explicit choice, or the deferred restore itself, wins over the stale functions).
++        protected boolean mRestorePending;
++        // released when the deferred restore has been applied (see MSG_PORT_HOLD_ENDED)
++        private final java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CountDownLatch>
++                mHoldLatch = new java.util.concurrent.atomic.AtomicReference<>();
+         protected boolean mUseUsbNotification;
+         protected long mCurrentFunctions;
+         protected final UsbDeviceManager mUsbDeviceManager;
+@@ -1389,6 +1428,58 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
              return functions;
          }
  
@@ -92,41 +206,156 @@ index c33291a64e03..50396ef37ec2 100644
 +            }
 +        }
 +
++        /**
++         * StarkOS v22: remember that the default functions must be restored once the hold ends.
++         * Without this, functions chosen for the previous host (MTP, PTP, tethering) would stay
++         * active for the next host after unlock.
++         */
++        protected void deferDefaultRestore(String why) {
++            if (!mRestorePending) {
++                Slog.d(TAG, "port security holds the gadget disconnected, deferring the restore of "
++                        + "the default functions (" + why + ")");
++            }
++            mRestorePending = true;
++        }
++
++        /** Runs the deferred restore if one is pending and the gadget is no longer held. */
++        private boolean runDeferredRestore(int operationId) {
++            if (!mRestorePending) {
++                return false;
++            }
++            if (isGadgetHeldDisconnectedByPortSecurity()) {
++                return false; // still held: never touch the gadget, try again at the next hold end
++            }
++            mRestorePending = false;
++            Slog.i(TAG, "port security hold ended, restoring the default USB functions");
++            if (mCurrentFunctions == UsbManager.FUNCTION_ACCESSORY) {
++                notifyAccessoryModeExit(operationId);
++            } else if (!mScreenLocked && mScreenUnlockedFunctions != UsbManager.FUNCTION_NONE) {
++                setScreenUnlockedFunctions(operationId);
++            } else {
++                setEnabledFunctions(UsbManager.FUNCTION_NONE, false, operationId);
++            }
++            return true;
++        }
++
++        /** Releases the thread that waits (before the gadget is released) for the restore. */
++        protected void releaseHoldLatch() {
++            java.util.concurrent.CountDownLatch l = mHoldLatch.getAndSet(null);
++            if (l != null) {
++                l.countDown();
++            }
++        }
++
          @Override
          public void handleMessage(Message msg) {
              switch (msg.what) {
-@@ -1409,7 +1420,12 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
-                         updateCurrentAccessory();
-                     }
+@@ -1411,12 +1502,20 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
                      if (mBootCompleted) {
--                        if (!mConnected && !hasMessages(MSG_ACCESSORY_MODE_ENTER_TIMEOUT)
-+                        if (!mConnected && isGadgetHeldDisconnectedByPortSecurity()) {
-+                            // StarkOS v22: restoring functions rebinds the gadget and raises the
-+                            // pull-up that port security just dropped (1-2 s reconnect loop).
-+                            Slog.d(TAG, "port security holds the gadget disconnected, "
-+                                    + "not restoring default functions");
-+                        } else if (!mConnected && !hasMessages(MSG_ACCESSORY_MODE_ENTER_TIMEOUT)
+                         if (!mConnected && !hasMessages(MSG_ACCESSORY_MODE_ENTER_TIMEOUT)
                                  && !hasMessages(MSG_FUNCTION_SWITCH_TIMEOUT)) {
-                             // restore defaults when USB is disconnected
-                             if (!mScreenLocked
-@@ -2547,7 +2563,7 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
+-                            // restore defaults when USB is disconnected
+-                            if (!mScreenLocked
+-                                    && mScreenUnlockedFunctions != UsbManager.FUNCTION_NONE) {
+-                                setScreenUnlockedFunctions(operationId);
++                            if (isGadgetHeldDisconnectedByPortSecurity()) {
++                                // StarkOS v22: restoring functions rebinds the gadget and raises
++                                // the pull-up that port security just dropped (1-2 s reconnect
++                                // loop). Remember it and restore when the hold ends.
++                                deferDefaultRestore("disconnect");
+                             } else {
+-                                setEnabledFunctions(UsbManager.FUNCTION_NONE, false, operationId);
++                                // restore defaults when USB is disconnected
++                                if (!mScreenLocked
++                                        && mScreenUnlockedFunctions != UsbManager.FUNCTION_NONE) {
++                                    setScreenUnlockedFunctions(operationId);
++                                } else {
++                                    setEnabledFunctions(UsbManager.FUNCTION_NONE, false,
++                                            operationId);
++                                }
+                             }
+                         }
+                         updateUsbFunctions();
+@@ -1654,6 +1753,20 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
+                     mSendStringCount = mSendStringCount + 1;
+                     break;
+                 }
++                case MSG_PORT_HOLD_ENDED: {
++                    operationId = sUsbOperationCount.incrementAndGet();
++                    mHoldLatch.set((java.util.concurrent.CountDownLatch) msg.obj);
++                    boolean restored = false;
++                    try {
++                        restored = runDeferredRestore(operationId);
++                    } catch (RuntimeException e) {
++                        Slog.e(TAG, "deferred restore of the default functions failed", e);
++                    }
++                    if (!restored || mCurrentFunctionsApplied) {
++                        releaseHoldLatch();
++                    }
++                    break;
++                }
+                 case MSG_USER_UNLOCKED_AFTER_BOOT: {
+                     if (DEBUG) Slog.d(TAG, "MSG_USER_UNLOCKED_AFTER_BOOT");
+                     if (mUserUnlockedAfterBoot) {
+@@ -2223,6 +2336,7 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
+         @Override
+         protected void setEnabledFunctions(long usbFunctions,
+                 boolean forceRestart, int operationId) {
++            mRestorePending = false; // StarkOS v22: the functions are decided now
+             boolean usbDataUnlocked = isUsbDataTransferActive(usbFunctions);
+             if (DEBUG) {
+                 Slog.d(TAG, "setEnabledFunctions functions=" + usbFunctions +
+@@ -2547,13 +2661,18 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
                      operationId = sUsbOperationCount.incrementAndGet();
                      Slog.e(TAG, "Set functions timed out! no reply from usb hal"
                                  + " ,operationId:" + operationId);
--                    if (msg.arg1 != 1) {
-+                    if (msg.arg1 != 1 && !isGadgetHeldDisconnectedByPortSecurity()) {
-                         // If the screen is locked, we must not enable default data functions
-                         // on timeout to prevent lock-screen bypass.
-                         if (!isScreenLocked()) {
-@@ -2582,7 +2598,7 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
-                      * Dont force to default when the configuration is already set to default.
++                    releaseHoldLatch();
+                     if (msg.arg1 != 1) {
+-                        // If the screen is locked, we must not enable default data functions
+-                        // on timeout to prevent lock-screen bypass.
+-                        if (!isScreenLocked()) {
+-                            setEnabledFunctions(mScreenUnlockedFunctions, false, operationId);
++                        if (isGadgetHeldDisconnectedByPortSecurity()) {
++                            deferDefaultRestore("set-functions timeout");
+                         } else {
+-                            setEnabledFunctions(UsbManager.FUNCTION_NONE, false, operationId);
++                            // If the screen is locked, we must not enable default data functions
++                            // on timeout to prevent lock-screen bypass.
++                            if (!isScreenLocked()) {
++                                setEnabledFunctions(mScreenUnlockedFunctions, false, operationId);
++                            } else {
++                                setEnabledFunctions(UsbManager.FUNCTION_NONE, false, operationId);
++                            }
+                         }
+                     }
+                     break;
+@@ -2583,7 +2702,9 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
                       */
                      operationId = sUsbOperationCount.incrementAndGet();
--                    if (msg.arg1 != 1) {
-+                    if (msg.arg1 != 1 && !isGadgetHeldDisconnectedByPortSecurity()) {
-                         if (mCurrentFunctions == UsbManager.FUNCTION_ACCESSORY) {
+                     if (msg.arg1 != 1) {
+-                        if (mCurrentFunctions == UsbManager.FUNCTION_ACCESSORY) {
++                        if (isGadgetHeldDisconnectedByPortSecurity()) {
++                            deferDefaultRestore("function switch timeout");
++                        } else if (mCurrentFunctions == UsbManager.FUNCTION_ACCESSORY) {
                              notifyAccessoryModeExit(operationId);
                          } else {
+                             // If the screen is locked, we must not enable default
+@@ -2681,6 +2802,7 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
+                 Slog.e(TAG, "Setting default fuctions");
+                 sendEmptyMessage(MSG_SET_CHARGING_FUNCTIONS);
+             }
++            releaseHoldLatch();
+         }
+ 
+         @Override
+@@ -2740,6 +2862,7 @@ public class UsbDeviceManager implements ActivityTaskManagerInternal.ScreenObser
+                     return;
+                 }
+             }
++            mRestorePending = false; // StarkOS v22: the functions are decided now
+             if (mCurrentFunctions != functions
+                     || !mCurrentFunctionsApplied
+                     || forceRestart) {
 -- 
 2.43.0
 
