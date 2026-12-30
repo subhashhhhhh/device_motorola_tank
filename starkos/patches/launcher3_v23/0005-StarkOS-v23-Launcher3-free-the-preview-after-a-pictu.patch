@@ -1,0 +1,31 @@
+From 5381af5c9f412083792907cf5858933f98911920 Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Wed, 30 Dec 2026 19:51:27 +0530
+Subject: [PATCH] StarkOS v23: Launcher3: free the preview after a picture was
+ taken
+
+---
+ .../android/launcher3/graphics/GridCustomizationsProxy.java | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/src/com/android/launcher3/graphics/GridCustomizationsProxy.java b/src/com/android/launcher3/graphics/GridCustomizationsProxy.java
+index 8d79648..afaef19 100644
+--- a/src/com/android/launcher3/graphics/GridCustomizationsProxy.java
++++ b/src/com/android/launcher3/graphics/GridCustomizationsProxy.java
+@@ -373,9 +373,11 @@ public class GridCustomizationsProxy implements ProxyProvider {
+             return result;
+         } catch (Exception e) {
+             Log.e(TAG, "Unable to generate preview", e);
++            return null;
++        } finally {
++            // Also after success: the picture is a copy, and each preview holds a whole home screen.
++            MAIN_EXECUTOR.execute(lifeCycleTracker::executeAllAndDestroy);
+         }
+-        MAIN_EXECUTOR.execute(lifeCycleTracker::executeAllAndDestroy);
+-        return null;
+     }
+ 
+     private synchronized Bundle getPreview(Bundle request) {
+-- 
+2.54.0 (Apple Git-157)
+
