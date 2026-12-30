@@ -1,0 +1,273 @@
+From 9cc50f6165e2133e3435109b813196a7f8a18eb3 Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Wed, 30 Dec 2026 18:24:43 +0530
+Subject: [PATCH] StarkOS v23: Launcher3: home screen menu in the Personalise
+ style
+
+---
+ res/drawable/ic_stark_home.xml                | 20 ++++++++
+ res/layout/home_menu_item.xml                 | 50 +++++++++++++++++++
+ res/values-night/stark_colors.xml             |  4 ++
+ res/values/colors.xml                         |  2 +
+ res/values/strings.xml                        |  4 ++
+ res/values/styles.xml                         |  4 +-
+ .../android/launcher3/popup/ArrowPopup.java   |  4 +-
+ .../popup/WorkspaceLongPressOptions.kt        |  8 +--
+ .../launcher3/views/OptionsPopupView.java     | 35 ++++++++++++-
+ 9 files changed, 121 insertions(+), 10 deletions(-)
+ create mode 100644 res/drawable/ic_stark_home.xml
+ create mode 100644 res/layout/home_menu_item.xml
+ create mode 100644 res/values-night/stark_colors.xml
+
+diff --git a/res/drawable/ic_stark_home.xml b/res/drawable/ic_stark_home.xml
+new file mode 100644
+index 0000000..761414c
+--- /dev/null
++++ b/res/drawable/ic_stark_home.xml
+@@ -0,0 +1,20 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Copyright (C) 2021 The Android Open Source Project
++
++     Licensed under the Apache License, Version 2.0 (the "License");
++     you may not use this file except in compliance with the License.
++     You may obtain a copy of the License at
++
++          http://www.apache.org/licenses/LICENSE-2.0
++
++     Unless required by applicable law or agreed to in writing, software
++     distributed under the License is distributed on an "AS IS" BASIS,
++     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++     See the License for the specific language governing permissions and
++     limitations under the License.
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24"
++    android:tint="?android:attr/textColorPrimary">
++    <path android:fillColor="#FFFFFF" android:pathData="M10,19v-5h4v5c0,0.550 0.450,1 1,1h3c0.550,0 1,-0.450 1,-1v-7h1.700c0.460,0 0.680,-0.570 0.330,-0.870L12.670,3.600c-0.380,-0.340 -0.960,-0.340 -1.340,0l-8.360,7.530c-0.340,0.300 -0.130,0.870 0.330,0.870H5v7c0,0.550 0.450,1 1,1h3c0.550,0 1,-0.450 1,-1z"/>
++</vector>
+diff --git a/res/layout/home_menu_item.xml b/res/layout/home_menu_item.xml
+new file mode 100644
+index 0000000..0c81243
+--- /dev/null
++++ b/res/layout/home_menu_item.xml
+@@ -0,0 +1,50 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Copyright (C) 2021 The Android Open Source Project
++
++     Licensed under the Apache License, Version 2.0 (the "License");
++     you may not use this file except in compliance with the License.
++     You may obtain a copy of the License at
++
++          http://www.apache.org/licenses/LICENSE-2.0
++
++     Unless required by applicable law or agreed to in writing, software
++     distributed under the License is distributed on an "AS IS" BASIS,
++     WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++     See the License for the specific language governing permissions and
++     limitations under the License.
++-->
++<com.android.launcher3.shortcuts.DeepShortcutView
++    xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:launcher="http://schemas.android.com/apk/res-auto"
++    android:id="@+id/system_shortcut"
++    android:layout_width="232dp"
++    android:layout_height="wrap_content"
++    android:minHeight="56dp"
++    android:elevation="@dimen/deep_shortcuts_elevation"
++    android:background="@drawable/middle_item_primary"
++    android:theme="@style/PopupItem">
++
++    <com.android.launcher3.BubbleTextView
++        style="@style/BaseIconUnBounded"
++        android:id="@+id/bubble_text"
++        android:background="?android:attr/selectableItemBackground"
++        android:gravity="start|center_vertical"
++        android:minHeight="56dp"
++        android:textAlignment="viewStart"
++        android:paddingStart="64dp"
++        android:paddingEnd="16dp"
++        android:textSize="16sp"
++        android:lines="1"
++        android:ellipsize="end"
++        android:textColor="?attr/popupTextColor"
++        launcher:iconDisplay="shortcut_popup"
++        launcher:layoutHorizontal="true"
++        android:focusable="false" />
++
++    <View
++        android:id="@+id/icon"
++        android:layout_width="36dp"
++        android:layout_height="36dp"
++        android:layout_marginStart="14dp"
++        android:layout_gravity="start|center_vertical" />
++</com.android.launcher3.shortcuts.DeepShortcutView>
+diff --git a/res/values-night/stark_colors.xml b/res/values-night/stark_colors.xml
+new file mode 100644
+index 0000000..89c82d2
+--- /dev/null
++++ b/res/values-night/stark_colors.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <color name="stark_popup_surface">#1F1E24</color>
++</resources>
+diff --git a/res/values/colors.xml b/res/values/colors.xml
+index 1ffa50c..e4159f1 100644
+--- a/res/values/colors.xml
++++ b/res/values/colors.xml
+@@ -281,4 +281,6 @@
+ 
+     <!-- Home screen files -->
+     <color name="home_screen_files_folder_icon_color">@color/system_primary_light</color>
++    <!-- Popup menus. Not a system surface: pure black mode would turn that black. -->
++    <color name="stark_popup_surface">#FFFFFF</color>
+ </resources>
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index e3d6a5d..0f27726 100644
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -712,4 +712,8 @@
+     <string name="folder_creator_add" translatable="false">Add</string>
+     <string name="folder_creator_cancel" translatable="false">Cancel</string>
+ 
++    <!-- StarkOS home screen menu -->
++    <string name="menu_personalise" translatable="false">Personalise</string>
++    <string name="menu_home_screen" translatable="false">Home screen</string>
++    <string name="menu_all_apps" translatable="false">All apps</string>
+ </resources>
+diff --git a/res/values/styles.xml b/res/values/styles.xml
+index 7ccf39d..ac6e329 100644
+--- a/res/values/styles.xml
++++ b/res/values/styles.xml
+@@ -50,7 +50,7 @@
+         <item name="privateSpaceSettingsColor">@color/materialColorSurfaceBright</item>
+         <item name="privateSpaceDividerColor">@color/materialColorOutlineVariant</item>
+         <item name="bottomSheetDragHandleColor">@color/materialColorOutlineVariant</item>
+-        <item name="popupColorPrimary">@color/popup_color_primary_light</item>
++        <item name="popupColorPrimary">@color/stark_popup_surface</item>
+         <item name="popupColorSecondary">@color/popup_color_secondary_light</item>
+         <item name="popupColorTertiary">@color/popup_color_tertiary_light</item>
+         <item name="popupTextColor">@color/system_on_surface_light</item>
+@@ -128,7 +128,7 @@
+         <item name="allappsHeaderProtectionColor">@color/materialColorSurfaceContainerLow</item>
+         <item name="allAppsNavBarScrimColor">#80000000</item>
+         <item name="allAppsSearchTextColor">@color/widget_picker_search_text_color_dark</item>
+-        <item name="popupColorPrimary">@color/popup_color_primary_dark</item>
++        <item name="popupColorPrimary">@color/stark_popup_surface</item>
+         <item name="popupColorSecondary">@color/popup_color_secondary_dark</item>
+         <item name="popupColorTertiary">@color/popup_color_tertiary_dark</item>
+         <item name="popupTextColor">@color/system_on_surface_dark</item>
+diff --git a/src/com/android/launcher3/popup/ArrowPopup.java b/src/com/android/launcher3/popup/ArrowPopup.java
+index b88344e..c34b365 100644
+--- a/src/com/android/launcher3/popup/ArrowPopup.java
++++ b/src/com/android/launcher3/popup/ArrowPopup.java
+@@ -142,7 +142,7 @@ public abstract class ArrowPopup<T extends ActivityContext> extends AbstractFloa
+ 
+         // Initialize arrow view
+         final Resources resources = getResources();
+-        mArrowColor = getContext().getColor(R.color.materialColorSurfaceContainer);
++        mArrowColor = getContext().getColor(R.color.stark_popup_surface);
+         mChildContainerMargin = resources.getDimensionPixelSize(R.dimen.popup_margin);
+         mArrowWidth = resources.getDimensionPixelSize(R.dimen.popup_arrow_width);
+         mArrowHeight = resources.getDimensionPixelSize(R.dimen.popup_arrow_height);
+@@ -174,7 +174,7 @@ public abstract class ArrowPopup<T extends ActivityContext> extends AbstractFloa
+                     getContext().getColor(R.color.popup_shade_third)
+             };
+         } else {
+-            mColors = new int[]{getContext().getColor(R.color.materialColorSurfaceContainer)};
++            mColors = new int[]{getContext().getColor(R.color.stark_popup_surface)};
+         }
+     }
+ 
+diff --git a/src/com/android/launcher3/popup/WorkspaceLongPressOptions.kt b/src/com/android/launcher3/popup/WorkspaceLongPressOptions.kt
+index dd4ac66..5733b5e 100644
+--- a/src/com/android/launcher3/popup/WorkspaceLongPressOptions.kt
++++ b/src/com/android/launcher3/popup/WorkspaceLongPressOptions.kt
+@@ -55,7 +55,7 @@ object WorkspaceLongPressOptions {
+         add(
+             PopupData(
+                 R.drawable.ic_palette,
+-                R.string.styles_wallpaper_button_text,
++                R.string.menu_personalise,
+                 SYSTEM_SHORTCUT,
+                 IGNORE,
+             ) { ac, _, v ->
+@@ -90,7 +90,7 @@ object WorkspaceLongPressOptions {
+         add(
+             PopupData(
+                 R.drawable.ic_apps,
+-                R.string.all_apps_button_label,
++                R.string.menu_all_apps,
+                 SYSTEM_SHORTCUT,
+                 LAUNCHER_ALL_APPS_TAP_OR_LONGPRESS,
+             ) { ac, _, _ ->
+@@ -140,8 +140,8 @@ object WorkspaceLongPressOptions {
+ 
+         add(
+             PopupData(
+-                R.drawable.ic_setting,
+-                R.string.settings_title,
++                R.drawable.ic_stark_home,
++                R.string.menu_home_screen,
+                 SYSTEM_SHORTCUT,
+                 LAUNCHER_SETTINGS_BUTTON_TAP_OR_LONGPRESS,
+             ) { ac, _, _ ->
+diff --git a/src/com/android/launcher3/views/OptionsPopupView.java b/src/com/android/launcher3/views/OptionsPopupView.java
+index a10dfd6..c1865d8 100644
+--- a/src/com/android/launcher3/views/OptionsPopupView.java
++++ b/src/com/android/launcher3/views/OptionsPopupView.java
+@@ -166,11 +166,11 @@ public class OptionsPopupView<T extends Context & ActivityContext> extends Arrow
+         popup.setShouldAddArrow(shouldAddArrow);
+ 
+         for (OptionItem item : items) {
+-            DeepShortcutView view = popup.inflateAndAdd(R.layout.system_shortcut, popup);
++            DeepShortcutView view = popup.inflateAndAdd(R.layout.home_menu_item, popup);
+             if (width > 0) {
+                 view.getLayoutParams().width = width;
+             }
+-            view.getIconView().setBackgroundDrawable(item.icon);
++            view.getIconView().setBackground(colouredIcon(view.getContext(), item));
+             view.getBubbleText().setText(item.label);
+             view.setOnClickListener(popup);
+             view.setOnLongClickListener(popup);
+@@ -181,6 +181,37 @@ public class OptionsPopupView<T extends Context & ActivityContext> extends Arrow
+         return popup;
+     }
+ 
++    /** The same white glyph on a coloured tile that Personalise uses. */
++    private static Drawable colouredIcon(Context context, OptionItem item) {
++        final int color;
++        if (item.labelRes == R.string.menu_personalise) {
++            color = 0xFFEC4899;
++        } else if (item.labelRes == R.string.menu_home_screen) {
++            color = 0xFF3B82F6;
++        } else if (item.labelRes == R.string.menu_all_apps) {
++            color = 0xFFEF5A3C;
++        } else if (item.labelRes == R.string.widget_button_text) {
++            color = 0xFF8B5CF6;
++        } else if (item.labelRes == R.string.create_new_folder_button_text) {
++            color = 0xFFF59E0B;
++        } else {
++            color = 0xFF6B7280;
++        }
++        float density = context.getResources().getDisplayMetrics().density;
++        android.graphics.drawable.GradientDrawable tile =
++                new android.graphics.drawable.GradientDrawable();
++        tile.setColor(color);
++        tile.setCornerRadius(13 * density);
++        Drawable glyph = item.icon.mutate();
++        glyph.setTint(android.graphics.Color.WHITE);
++        android.graphics.drawable.LayerDrawable icon =
++                new android.graphics.drawable.LayerDrawable(new Drawable[] {tile, glyph});
++        int size = Math.round(21 * density);
++        icon.setLayerSize(1, size, size);
++        icon.setLayerGravity(1, android.view.Gravity.CENTER);
++        return icon;
++    }
++
+     public static class OptionItem {
+ 
+         // Used to create AccessibilityNodeInfo in AccessibilityActionsView.java.
+-- 
+2.54.0 (Apple Git-157)
+
