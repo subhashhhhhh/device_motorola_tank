@@ -308,4 +308,9 @@
     <!-- StarkOS v19: GrapheneOS USB-C port security (UsbPortSecurityHooks), implemented in
          init (starkos-usb-port.rc): UDC pull-up for the gadget side, usbcore authorized_default for the host side -->
     <bool name="config_usbPortSecuritySupported">true</bool>
+
+    <!-- Double press power: 2 = the user can choose the action, and it is on by default.
+         Default action 0 = camera. -->
+    <integer name="config_doubleTapPowerGestureMode">2</integer>
+    <integer name="config_doubleTapPowerGestureMultiTargetDefaultAction">0</integer>
 </resources>

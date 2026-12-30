@@ -112,6 +112,14 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     StarkCamera
 
+# v23: Personalise, wallpaper effects, lock screen clocks (SystemUI plugin) and earbud support.
+# Sources: vendor/starkos, sent by start-build.sh. Module definitions are in those repos.
+PRODUCT_PACKAGES += \
+    AxThemePicker \
+    AxWallpaperEffects \
+    SystemUIClocks-Stark \
+    StarkBuds
+
 # Bigger log buffers (debugging: 256K lost the Dec 12 vold hang)
 # persist.logd.size from build.prop is ignored at logd start; ro.logd.size is read at boot
 PRODUCT_PRODUCT_PROPERTIES += ro.logd.size=16M

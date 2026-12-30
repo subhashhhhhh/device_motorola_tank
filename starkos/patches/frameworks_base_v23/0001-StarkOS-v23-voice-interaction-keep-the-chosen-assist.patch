@@ -1,0 +1,53 @@
+From 1735b20d44752331eddb60a1a42ee4e14df6e676 Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Wed, 30 Dec 2026 13:29:52 +0530
+Subject: [PATCH] StarkOS v23: voice interaction: keep the chosen assistant
+ when only the recognizer is bad
+
+---
+ .../VoiceInteractionManagerService.java       | 22 +++++++++++++++++++
+ 1 file changed, 22 insertions(+)
+
+diff --git a/services/voiceinteraction/java/com/android/server/voiceinteraction/VoiceInteractionManagerService.java b/services/voiceinteraction/java/com/android/server/voiceinteraction/VoiceInteractionManagerService.java
+index e2847f3..779d381 100644
+--- a/services/voiceinteraction/java/com/android/server/voiceinteraction/VoiceInteractionManagerService.java
++++ b/services/voiceinteraction/java/com/android/server/voiceinteraction/VoiceInteractionManagerService.java
+@@ -750,6 +750,19 @@ public class VoiceInteractionManagerService extends SystemService {
+             }
+         }
+ 
++        private boolean isInteractorInstalled(String flattened, @UserIdInt int userHandle) {
++            ComponentName component = TextUtils.isEmpty(flattened)
++                    ? null : ComponentName.unflattenFromString(flattened);
++            if (component == null) return false;
++            try {
++                return AppGlobals.getPackageManager().getServiceInfo(component,
++                        PackageManager.MATCH_DIRECT_BOOT_AWARE
++                                | PackageManager.MATCH_DIRECT_BOOT_UNAWARE, userHandle) != null;
++            } catch (RemoteException e) {
++                return false;
++            }
++        }
++
+         private void initForUserNoTracing(@UserIdInt int userHandle) {
+             if (DEBUG) Slog.d(TAG, "**************** initForUser user=" + userHandle);
+             String curInteractorStr = Settings.Secure.getStringForUser(
+@@ -855,6 +868,15 @@ public class VoiceInteractionManagerService extends SystemService {
+                         + interactorInfo + ")");
+             }
+ 
++            // StarkOS: a missing or non-selectable speech recognizer must not cost the user their
++            // assistant. If the chosen one is still installed, keep it and only fix the recognizer.
++            if (curInteractorInfo == null && mEnableService
++                    && isInteractorInstalled(curInteractorStr, userHandle)) {
++                Slog.i(TAG, "Keeping chosen interactor " + curInteractorStr);
++                initRecognizer(userHandle);
++                return;
++            }
++
+             // Initializing settings. Look for an interactor first, but only on non-svelte and only
+             // if the user hasn't explicitly unset it.
+             if (curInteractorInfo == null && mEnableService && !"".equals(curInteractorStr)) {
+-- 
+2.54.0 (Apple Git-157)
+

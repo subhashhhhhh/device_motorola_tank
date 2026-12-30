@@ -1,0 +1,170 @@
+From 10b56181fa97687f83612eab9fade9eb04a6526d Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Wed, 30 Dec 2026 13:05:43 +0530
+Subject: [PATCH 1/2] StarkOS v23: Launcher3: let the Personalise app read and
+ change listed launcher options
+
+---
+ .../graphics/GridCustomizationsProxy.java     |   4 +
+ .../launcher3/graphics/PersonaliseOptions.kt  | 127 ++++++++++++++++++
+ 2 files changed, 131 insertions(+)
+ create mode 100644 src/com/android/launcher3/graphics/PersonaliseOptions.kt
+
+diff --git a/src/com/android/launcher3/graphics/GridCustomizationsProxy.java b/src/com/android/launcher3/graphics/GridCustomizationsProxy.java
+index a27eda9..8d79648 100644
+--- a/src/com/android/launcher3/graphics/GridCustomizationsProxy.java
++++ b/src/com/android/launcher3/graphics/GridCustomizationsProxy.java
+@@ -186,6 +186,8 @@ public class GridCustomizationsProxy implements ProxyProvider {
+         }
+ 
+         switch (path) {
++            case PersonaliseOptions.PATH:
++                return PersonaliseOptions.query(mPrefs);
+             case KEY_SHAPE_OPTIONS: {
+                 MatrixCursor cursor = new MatrixCursor(new String[]{
+                         KEY_SHAPE_KEY, KEY_SHAPE_TITLE, KEY_PATH, KEY_IS_DEFAULT});
+@@ -288,6 +290,8 @@ public class GridCustomizationsProxy implements ProxyProvider {
+ 
+     public int handleUpdate(@NonNull String path, ContentValues values, @Nullable Bundle extras) {
+         switch (path) {
++            case PersonaliseOptions.PATH:
++                return PersonaliseOptions.update(mPrefs, values);
+             case KEY_DEFAULT_GRID: {
+                 String gridName = values.getAsString(KEY_NAME);
+                 gridName = gridName == null ? values.getAsString(KEY_GRID_NAME) : gridName;
+diff --git a/src/com/android/launcher3/graphics/PersonaliseOptions.kt b/src/com/android/launcher3/graphics/PersonaliseOptions.kt
+new file mode 100644
+index 0000000..0f82825
+--- /dev/null
++++ b/src/com/android/launcher3/graphics/PersonaliseOptions.kt
+@@ -0,0 +1,127 @@
++/*
++ * Copyright (C) 2026 StarkOS
++ * Licensed under the Apache License, Version 2.0
++ */
++package com.android.launcher3.graphics
++
++import android.content.ContentValues
++import android.database.Cursor
++import android.database.MatrixCursor
++import android.util.Log
++import com.android.launcher3.ConstantItem
++import com.android.launcher3.Item
++import com.android.launcher3.LauncherAppState
++import com.android.launcher3.LauncherPrefs
++
++/**
++ * Launcher options the Personalise app may read and change, over the same permission-checked
++ * provider that already serves grid and icon shape. Anything not listed here is refused.
++ */
++object PersonaliseOptions {
++    const val PATH = "/personalise"
++
++    private const val TAG = "PersonaliseOptions"
++    private const val COL_KEY = "key"
++    private const val COL_VALUE = "value"
++
++    private class Option(
++        val item: Item,
++        val restart: Boolean,
++        val range: IntRange? = null,
++        val choices: Set<String>? = null,
++        val read: (LauncherPrefs) -> Any?,
++    )
++
++    private fun flag(item: ConstantItem<Boolean>, restart: Boolean = false) =
++        Option(item, restart) { it.get(item) }
++
++    private fun number(item: ConstantItem<Int>, range: IntRange, restart: Boolean = false) =
++        Option(item, restart, range = range) { it.get(item) }
++
++    private fun choice(item: ConstantItem<String>, vararg values: String) =
++        Option(item, restart = true, choices = values.toSet()) { it.get(item) }
++
++    // "restart" matches what the launcher's own settings pages do for the same key.
++    private val options: Map<String, Option> by lazy {
++        listOf(
++                // Home screen
++                flag(LauncherPrefs.WORKSPACE_LOCK),
++                flag(LauncherPrefs.backedUpItem("pref_add_icon_to_home", true)),
++                flag(LauncherPrefs.SLEEP_GESTURE),
++                flag(LauncherPrefs.SLEEP_GESTURE_HAPTIC),
++                flag(LauncherPrefs.backedUpItem("pref_enable_minus_one", true)),
++                flag(LauncherPrefs.SHOW_STATUS_BAR, restart = true),
++                flag(LauncherPrefs.DARK_STATUS_BAR, restart = true),
++                flag(LauncherPrefs.SHOW_TOP_SHADOW),
++                flag(LauncherPrefs.SHOW_DESKTOP_LABELS),
++                flag(LauncherPrefs.WALLPAPER_SCROLLING),
++                flag(LauncherPrefs.ALLOW_WALLPAPER_ZOOMING),
++                flag(LauncherPrefs.SHOW_HOTSEAT_QSB),
++                flag(LauncherPrefs.SHOW_HOTSEAT_BG, restart = true),
++                number(LauncherPrefs.HOTSEAT_OPACITY, 0..100, restart = true),
++                // At a Glance
++                flag(LauncherPrefs.SHOW_QUICKSPACE, restart = true),
++                choice(LauncherPrefs.QUICKSPACE_UI_STYLE, "0", "1", "2", "3", "4"),
++                flag(LauncherPrefs.SHOW_QUICKSPACE_WEATHER, restart = true),
++                flag(LauncherPrefs.SHOW_QUICKSPACE_NOWPLAYING, restart = true),
++                flag(LauncherPrefs.SHOW_QUICKSPACE_CALENDAR, restart = true),
++                flag(LauncherPrefs.SHOW_QUICKSPACE_BATTERY),
++                // App drawer
++                choice(LauncherPrefs.APP_DRAWER_STYLE, "normal", "horizontal_list", "vertical", "ios"),
++                choice(LauncherPrefs.ALL_APPS_SEARCH_PLACEMENT, "0", "1", "2"),
++                number(LauncherPrefs.APP_DRAWER_OPACITY, 0..100),
++                number(LauncherPrefs.ROW_HEIGHT, 75..150),
++                flag(LauncherPrefs.SHOW_DRAWER_LABELS),
++                flag(LauncherPrefs.DRAWER_SCROLLBAR, restart = true),
++                flag(LauncherPrefs.ALLAPPS_THEMED_ICONS),
++                flag(LauncherPrefs.backedUpItem("pref_pinned_apps_enabled", false)),
++                // Icons
++                number(LauncherPrefs.ICON_SIZE, 50..150),
++                number(LauncherPrefs.FONT_SIZE, 50..150),
++                // Recents
++                number(LauncherPrefs.RECENTS_OPACITY, 0..100),
++                flag(LauncherPrefs.RECENTS_MEMINFO, restart = true),
++                flag(LauncherPrefs.RECENTS_CHIPS, restart = true),
++                flag(LauncherPrefs.RECENTS_SCREENSHOT),
++                flag(LauncherPrefs.RECENTS_LENS),
++                flag(LauncherPrefs.RECENTS_CLEAR_ALL),
++            )
++            .associateBy { it.item.sharedPrefKey }
++    }
++
++    @JvmStatic
++    fun query(prefs: LauncherPrefs): Cursor {
++        val cursor = MatrixCursor(arrayOf(COL_KEY, COL_VALUE))
++        options.forEach { (key, option) -> cursor.addRow(arrayOf(key, "${option.read(prefs)}")) }
++        return cursor
++    }
++
++    /** All or nothing: one unknown key or bad value and no option changes. */
++    @JvmStatic
++    fun update(prefs: LauncherPrefs, values: ContentValues): Int {
++        val changes =
++            values.keySet().map { key ->
++                val option = options[key]
++                val value = option?.let { parse(it, values.getAsString(key)) }
++                if (option == null || value == null) {
++                    Log.w(TAG, "refused $key")
++                    return 0
++                }
++                option to value
++            }
++        if (changes.isEmpty()) return 0
++        prefs.put(*changes.map { (option, value) -> option.item to value }.toTypedArray())
++        if (changes.any { it.first.restart }) {
++            LauncherAppState.INSTANCE.executeIfCreated { it.setNeedsRestart() }
++        }
++        return changes.size
++    }
++
++    private fun parse(option: Option, raw: String?): Any? =
++        when {
++            raw == null -> null
++            option.range != null -> raw.toIntOrNull()?.takeIf { it in option.range }
++            option.choices != null -> raw.takeIf { it in option.choices }
++            else -> raw.toBooleanStrictOrNull()
++        }
++}
+-- 
+2.54.0 (Apple Git-157)
+

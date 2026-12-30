@@ -1,0 +1,60 @@
+From bafffe631e1a8f4508274f09f9e5327601ff000a Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Wed, 30 Dec 2026 13:29:52 +0530
+Subject: [PATCH 2/2] StarkOS v23: Launcher3: open Personalise from the home
+ screen menu
+
+---
+ res/values/config.xml                             |  2 +-
+ .../launcher3/popup/WorkspaceLongPressOptions.kt  | 15 +++++++++++++++
+ 2 files changed, 16 insertions(+), 1 deletion(-)
+
+diff --git a/res/values/config.xml b/res/values/config.xml
+index 2fee729..62d8126 100644
+--- a/res/values/config.xml
++++ b/res/values/config.xml
+@@ -64,7 +64,7 @@
+     <integer name="config_caretAnimationDuration">200</integer>
+ 
+     <!-- Default packages -->
+-    <string name="wallpaper_picker_package" translatable="false">com.android.wallpaper</string>
++    <string name="wallpaper_picker_package" translatable="false">com.android.axion.themepicker</string>
+ 
+     <!-- Scalable Grid configuration -->
+     <!-- This is a float because it is converted to dp later in DeviceProfile -->
+diff --git a/src/com/android/launcher3/popup/WorkspaceLongPressOptions.kt b/src/com/android/launcher3/popup/WorkspaceLongPressOptions.kt
+index ec12298..dd4ac66 100644
+--- a/src/com/android/launcher3/popup/WorkspaceLongPressOptions.kt
++++ b/src/com/android/launcher3/popup/WorkspaceLongPressOptions.kt
+@@ -146,6 +146,7 @@ object WorkspaceLongPressOptions {
+                 LAUNCHER_SETTINGS_BUTTON_TAP_OR_LONGPRESS,
+             ) { ac, _, _ ->
+                 TestLogging.recordEvent(TestProtocol.SEQUENCE_MAIN, "start: startSettings")
++                if (openPersonalise(ac.asContext())) return@PopupData
+                 ac.asContext()
+                     .startActivity(
+                         Intent(Intent.ACTION_APPLICATION_PREFERENCES)
+@@ -239,6 +240,20 @@ object WorkspaceLongPressOptions {
+             }
+     }
+ 
++    /** Home screen options live in Personalise. False if it cannot open, so the old page still can. */
++    private fun openPersonalise(ctx: Context): Boolean =
++        try {
++            ctx.startActivity(
++                Intent("com.starkos.personalise.action.PAGE")
++                    .setPackage(ctx.getString(R.string.wallpaper_picker_package))
++                    .putExtra("page", "home")
++                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
++            )
++            true
++        } catch (e: android.content.ActivityNotFoundException) {
++            false
++        }
++
+     /** Opens the widget picker UI. Returns true if opened. */
+     @JvmStatic
+     fun openWidgetPicker(ctx: Context): Boolean {
+-- 
+2.54.0 (Apple Git-157)
+
