@@ -1,0 +1,55 @@
+From 2870658b5ce8f005084688f41609c78fed2b836e Mon Sep 17 00:00:00 2001
+From: StarkOS <starkos@localhost>
+Date: Wed, 30 Dec 2026 17:05:40 +0000
+Subject: [PATCH] StarkOS v25: lock screen clocks built into SystemUI, stock
+ clock as fallback
+
+---
+ packages/SystemUI/Android.bp                          |  1 +
+ .../android/keyguard/dagger/ClockRegistryModule.java  | 11 ++++++++---
+ 2 files changed, 9 insertions(+), 3 deletions(-)
+
+diff --git a/packages/SystemUI/Android.bp b/packages/SystemUI/Android.bp
+index e5ba764934a0..8b6edf3bfd9c 100644
+--- a/packages/SystemUI/Android.bp
++++ b/packages/SystemUI/Android.bp
+@@ -494,6 +494,7 @@ android_library {
+         "PlatformAnimationLib",
+         "SystemUICommon",
+         "SystemUICustomizationLib",
++        "ax_customization",
+         "SystemUILogLib",
+         "SystemUIPluginLib",
+         "SystemUISharedLib",
+diff --git a/packages/SystemUI/src/com/android/keyguard/dagger/ClockRegistryModule.java b/packages/SystemUI/src/com/android/keyguard/dagger/ClockRegistryModule.java
+index ac4987d862cf..55d322413fb3 100644
+--- a/packages/SystemUI/src/com/android/keyguard/dagger/ClockRegistryModule.java
++++ b/packages/SystemUI/src/com/android/keyguard/dagger/ClockRegistryModule.java
+@@ -31,6 +31,7 @@ import com.android.systemui.plugins.PluginManager;
+ import com.android.systemui.plugins.keyguard.ui.clocks.ClockMessageBuffers;
+ import com.android.systemui.res.R;
+ import com.android.systemui.shade.ShadeDisplayAware;
++import com.android.systemui.shared.clocks.BuiltInClocks;
+ import com.android.systemui.shared.clocks.ClockRegistry;
+ import com.android.systemui.shared.clocks.DefaultClockProvider;
+ import com.android.systemui.util.ThreadAssert;
+@@ -64,9 +65,13 @@ public abstract class ClockRegistryModule {
+                 mainDispatcher,
+                 bgDispatcher,
+                 /* handleAllUsers= */ true,
+-                new DefaultClockProvider(
+-                        layoutInflater,
+-                        resources,
++                new BuiltInClocks(
++                        context,
++                        new DefaultClockProvider(
++                                layoutInflater,
++                                resources,
++                                vibrator
++                        ),
+                         vibrator
+                 ),
+                 context.getString(R.string.lockscreen_clock_id_fallback),
+-- 
+2.43.0
+
