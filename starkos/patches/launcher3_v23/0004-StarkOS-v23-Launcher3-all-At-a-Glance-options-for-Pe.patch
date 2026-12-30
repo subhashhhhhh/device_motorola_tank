@@ -1,0 +1,30 @@
+From cde33271e648f0c9e2702122ac62dc0d60e7f156 Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Wed, 30 Dec 2026 19:02:38 +0530
+Subject: [PATCH] StarkOS v23: Launcher3: all At a Glance options for
+ Personalise
+
+---
+ src/com/android/launcher3/graphics/PersonaliseOptions.kt | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/src/com/android/launcher3/graphics/PersonaliseOptions.kt b/src/com/android/launcher3/graphics/PersonaliseOptions.kt
+index 0f82825..fb9c89c 100644
+--- a/src/com/android/launcher3/graphics/PersonaliseOptions.kt
++++ b/src/com/android/launcher3/graphics/PersonaliseOptions.kt
+@@ -66,6 +66,12 @@ object PersonaliseOptions {
+                 flag(LauncherPrefs.SHOW_QUICKSPACE_NOWPLAYING, restart = true),
+                 flag(LauncherPrefs.SHOW_QUICKSPACE_CALENDAR, restart = true),
+                 flag(LauncherPrefs.SHOW_QUICKSPACE_BATTERY),
++                flag(LauncherPrefs.QUICKSPACE_VOLTAGE_ACCENT, restart = true),
++                flag(LauncherPrefs.QUICKSPACE_VOLTAGE_MINIMAL, restart = true),
++                flag(LauncherPrefs.QUICKSPACE_BLACK_TEXT, restart = true),
++                flag(LauncherPrefs.SHOW_QUICKSPACE_WEATHER_CITY, restart = true),
++                flag(LauncherPrefs.SHOW_QUICKSPACE_WEATHER_TEXT, restart = true),
++                flag(LauncherPrefs.SHOW_QUICKSPACE_PSONALITY, restart = true),
+                 // App drawer
+                 choice(LauncherPrefs.APP_DRAWER_STYLE, "normal", "horizontal_list", "vertical", "ios"),
+                 choice(LauncherPrefs.ALL_APPS_SEARCH_PLACEMENT, "0", "1", "2"),
+-- 
+2.54.0 (Apple Git-157)
+
