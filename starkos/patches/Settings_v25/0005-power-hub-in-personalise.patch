@@ -1,0 +1,143 @@
+From fb80ba8e8d727742c15138242f2a88db7d8302ab Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Thu, 31 Dec 2026 07:07:54 +0000
+Subject: [PATCH] StarkOS v25: Settings: Power Hub pages open from Personalise,
+ its row is gone
+
+---
+ res/values/ax_strings.xml                     |  3 +-
+ res/xml/top_level_settings_expressive.xml     |  7 ---
+ src/com/android/settings/Settings.java        | 43 +++++++++++++++++++
+ .../android/settings/ax/WindowsFragment.java  | 31 +++++++++++++
+ 4 files changed, 76 insertions(+), 8 deletions(-)
+ create mode 100644 src/com/android/settings/ax/WindowsFragment.java
+
+diff --git a/res/values/ax_strings.xml b/res/values/ax_strings.xml
+index 673d0331ae5..2d83c2cecd3 100644
+--- a/res/values/ax_strings.xml
++++ b/res/values/ax_strings.xml
+@@ -2,7 +2,7 @@
+ <!-- StarkOS v25: One UI style Settings. Overrides the SettingsLib resource of the same name, for this app only. -->
+ <resources>
+     <string name="ax_personalise_title">Personalise</string>
+-    <string name="ax_personalise_summary">Lock screen, home, icons and font</string>
++    <string name="ax_personalise_summary">Lock screen, home, buttons and extras</string>
+     <string name="ax_finger_place">Place your finger</string>
+     <string name="ax_finger_place_sum">Hold it on the sensor below until it buzzes, then lift. Repeat until the print is full.</string>
+     <string name="ax_finger_again_sum">Move your finger a little each time.</string>
+@@ -15,4 +15,5 @@
+     <string name="ax_finger_done_sum">You can use it to unlock your phone.</string>
+     <string name="ax_gestures_title">Tap, twist and pocket</string>
+     <string name="ax_gestures_summary">Double tap, camera twist, no wake-up in a pocket</string>
++    <string name="ax_windows_title">Windows and screenshots</string>
+ </resources>
+diff --git a/res/xml/top_level_settings_expressive.xml b/res/xml/top_level_settings_expressive.xml
+index 4674f6928e3..eff5597951b 100644
+--- a/res/xml/top_level_settings_expressive.xml
++++ b/res/xml/top_level_settings_expressive.xml
+@@ -244,13 +244,6 @@
+             android:summary="@string/support_summary"
+             settings:highlightableMenuKey="@string/menu_key_support"
+             settings:controller="com.android.settings.support.SupportPreferenceController"/>
+-    	<com.android.settings.widget.HomepagePreference
+-            android:key="top_level_powerhub"
+-            android:title="@string/powerhub_title"
+-            android:summary="@string/powerhub_summary"
+-            android:icon="@drawable/ic_homepage_powerhub"
+-            android:order="-60"
+-            android:fragment="com.power.hub.powerhub"/>
+         <com.android.settings.widget.HomepagePreference
+             android:fragment="com.android.settings.accessibility.AccessibilitySettings"
+             android:icon="@drawable/ic_homepage_accessibility"
+diff --git a/src/com/android/settings/Settings.java b/src/com/android/settings/Settings.java
+index 194bd81ec47..5dadf2e0b03 100644
+--- a/src/com/android/settings/Settings.java
++++ b/src/com/android/settings/Settings.java
+@@ -849,4 +849,47 @@ public class Settings extends SettingsActivity {
+     * Smart Pixels
+     */
+     public static class SmartPixelsActivity extends SettingsActivity {}
++
++    /**
++     * StarkOS: opens one Power Hub page for the Personalise app. Only the pages in this list, whatever the caller asks for.
++     */
++    public static class PowerhubActivity extends SettingsActivity {
++        private static final java.util.Map<String, String> PAGES = java.util.Map.ofEntries(
++                java.util.Map.entry("buttons", "com.power.hub.fragments.ButtonSettings"),
++                java.util.Map.entry("windows", "com.android.settings.ax.WindowsFragment"),
++                java.util.Map.entry("music", "com.power.hub.fragments.LockScreenMediaSettings"),
++                java.util.Map.entry("popups", "com.power.hub.fragments.HeadsUpSettings"),
++                java.util.Map.entry("weather", "com.power.hub.fragments.LockScreenWeatherSettings"),
++                java.util.Map.entry("nirvana", "com.power.hub.fragments.NirvanaModeSettings"),
++                java.util.Map.entry("hidden", "com.power.hub.fragments.HideAppListSettings"),
++                java.util.Map.entry("locked", "com.power.hub.fragments.LockScreenSecureSettings"),
++                java.util.Map.entry("pixels", "com.power.hub.fragments.SmartPixels"),
++                java.util.Map.entry("finger", "com.power.hub.fragments.LockScreenFingerprintSettings"),
++                java.util.Map.entry("chip", "com.power.hub.fragments.OngoingProgressBar"),
++                java.util.Map.entry("traffic", "com.power.hub.fragments.NetworkTrafficSettings"),
++                java.util.Map.entry("shade", "com.power.hub.fragments.QuickSettingsStyle"),
++                java.util.Map.entry("blur", "com.power.hub.fragments.Wallpaper"));
++
++        private String page() {
++            final android.content.Intent asked = super.getIntent();
++            return asked == null ? null : PAGES.get(asked.getStringExtra("ax_page"));
++        }
++
++        @Override
++        public android.content.Intent getIntent() {
++            final android.content.Intent asked = super.getIntent();
++            final String page = page();
++            if (page == null) return asked;
++            final android.content.Intent open = new android.content.Intent(asked);
++            open.putExtra(EXTRA_SHOW_FRAGMENT, page);
++            final String title = asked.getStringExtra("ax_title");
++            if (title != null) open.putExtra(EXTRA_SHOW_FRAGMENT_TITLE, title);
++            return open;
++        }
++
++        @Override
++        protected boolean isValidFragment(String name) {
++            return PAGES.containsValue(name) || super.isValidFragment(name);
++        }
++    }
+ }
+diff --git a/src/com/android/settings/ax/WindowsFragment.java b/src/com/android/settings/ax/WindowsFragment.java
+new file mode 100644
+index 00000000000..c2824627a11
+--- /dev/null
++++ b/src/com/android/settings/ax/WindowsFragment.java
+@@ -0,0 +1,31 @@
++package com.android.settings.ax;
++
++import android.os.Bundle;
++
++import androidx.preference.Preference;
++import androidx.preference.PreferenceScreen;
++
++import com.power.hub.fragments.MiscSettings;
++
++/** StarkOS: what is left of Power Hub's Advanced page once its sub-pages have their own rows in Personalise. */
++public class WindowsFragment extends MiscSettings {
++    private static final String[] ELSEWHERE = {
++        "button_category", "spoofing", "heads_up_settings", "nirvana_mode_settings", "smart_pixels"
++    };
++
++    @Override
++    public void onCreate(Bundle icicle) {
++        super.onCreate(icicle);
++        final PreferenceScreen screen = getPreferenceScreen();
++        for (String key : ELSEWHERE) {
++            final Preference row = screen.findPreference(key);
++            if (row != null) screen.removePreference(row);
++        }
++    }
++
++    @Override
++    public void onResume() {
++        super.onResume();
++        getActivity().setTitle(com.android.settings.R.string.ax_windows_title);
++    }
++}
+-- 
+2.43.0
+
