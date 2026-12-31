@@ -1,0 +1,25 @@
+From a5e41bb106f338776e21779a09dd29556190c683 Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Thu, 31 Dec 2026 07:42:20 +0000
+Subject: [PATCH] StarkOS v25: Settings: Light grey page behind white cards in
+ light mode
+
+---
+ res/values-v36/ax_colors.xml | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/res/values-v36/ax_colors.xml b/res/values-v36/ax_colors.xml
+index ac5009e0fe9..0d7566e9513 100644
+--- a/res/values-v36/ax_colors.xml
++++ b/res/values-v36/ax_colors.xml
+@@ -1,4 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+     <color name="settingslib_text_color_preference_category_title">@color/settingslib_materialColorOnSurface</color>
++    <!-- Light mode only, night has its own. With a raised luminance the system makes page and card the same white. -->
++    <color name="settingslib_materialColorSurfaceContainer">#FFF3F5F6</color>
++    <color name="settingslib_materialColorSurfaceBright">#FFFFFFFF</color>
+ </resources>
+-- 
+2.43.0
+

@@ -1,0 +1,29 @@
+From 3b4f89939d40fe218e07054f4e85926fe790fee7 Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Thu, 31 Dec 2026 07:38:27 +0000
+Subject: [PATCH] StarkOS v25: SettingsLib: light grey page behind white cards
+ in Compose settings
+
+---
+ .../settingslib/spa/framework/theme/MaterialColors.kt        | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/framework/theme/MaterialColors.kt b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/framework/theme/MaterialColors.kt
+index d6704a534c3a..a9c734b0f88b 100644
+--- a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/framework/theme/MaterialColors.kt
++++ b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/framework/theme/MaterialColors.kt
+@@ -34,7 +34,10 @@ internal fun materialColorScheme(isDarkTheme: Boolean): ColorScheme {
+         when {
+             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+                 if (isDarkTheme) dynamicDarkColorScheme(context)
+-                else dynamicLightColorScheme(context)
++                else
++                    // StarkOS: with a raised luminance the system makes page and card the same white
++                    dynamicLightColorScheme(context)
++                        .copy(surfaceContainer = Color(0xFFF3F5F6), surfaceBright = Color.White)
+             }
+             isDarkTheme -> darkColorScheme()
+             else -> lightColorScheme()
+-- 
+2.43.0
+
