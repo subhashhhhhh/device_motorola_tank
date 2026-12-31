@@ -1,0 +1,450 @@
+From 5aa8dbccc9db49d76d15908af4976c41d8a26985 Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Thu, 31 Dec 2026 17:58:08 +0000
+Subject: [PATCH] StarkOS v26: Sidebar: new settings page, clipboard only while
+ the sidebar is on
+
+---
+ .../sidebar/service/ServiceViewModel.kt       |  20 +-
+ .../sidebar/ui/sidebar/SidebarSettingsPage.kt | 313 ++++++++++--------
+ 2 files changed, 197 insertions(+), 136 deletions(-)
+
+diff --git a/sidebar/app/src/main/java/com/libremobileos/sidebar/service/ServiceViewModel.kt b/sidebar/app/src/main/java/com/libremobileos/sidebar/service/ServiceViewModel.kt
+index 8f06e99..44d86b4 100644
+--- a/sidebar/app/src/main/java/com/libremobileos/sidebar/service/ServiceViewModel.kt
++++ b/sidebar/app/src/main/java/com/libremobileos/sidebar/service/ServiceViewModel.kt
+@@ -130,7 +130,14 @@ class ServiceViewModel(private val application: Application): AndroidViewModel(a
+                 predictedAppList.value = emptyList()
+             }
+         }
+-    private var smartClipboardEnabled = sharedPrefs.getBoolean(KEY_SMART_CLIPBOARD, false)
++    /** StarkOS: the clipboard only collects while the sidebar is on. Its own setting stays as the user left it. */
++    private fun clipboardWanted() =
++        sharedPrefs.getBoolean(KEY_SMART_CLIPBOARD, false) && sharedPrefs.getBoolean(SidebarService.SIDELINE, false)
++
++    /** What was copied while the sidebar was off stays out, also the last thing. */
++    private var captureOnStart = true
++
++    private var smartClipboardEnabled = clipboardWanted()
+         set(value) {
+             if (field == value) return
+             field = value
+@@ -148,7 +155,7 @@ class ServiceViewModel(private val application: Application): AndroidViewModel(a
+             }
+             if (!clipboardCallbacksRegistered) return
+             if (value) {
+-                registerPrimaryClipChangedListener(captureCurrent = true)
++                registerPrimaryClipChangedListener(captureCurrent = captureOnStart)
+             } else {
+                 unregisterPrimaryClipChangedListener()
+             }
+@@ -304,8 +311,9 @@ class ServiceViewModel(private val application: Application): AndroidViewModel(a
+                 KEY_SHOW_PREDICTED_APPS -> {
+                     showPredictedApps = sharedPrefs.getBoolean(KEY_SHOW_PREDICTED_APPS, true)
+                 }
+-                KEY_SMART_CLIPBOARD -> {
+-                    val enabled = sharedPrefs.getBoolean(KEY_SMART_CLIPBOARD, false)
++                KEY_SMART_CLIPBOARD, SidebarService.SIDELINE -> {
++                    val enabled = clipboardWanted()
++                    captureOnStart = key == KEY_SMART_CLIPBOARD
+                     if (enabled && !clipboardCallbacksRegistered) {
+                         registerClipboardCallbacks()
+                     }
+@@ -475,13 +483,13 @@ class ServiceViewModel(private val application: Application): AndroidViewModel(a
+             }
+             return
+         }
+-        if (enableIfNeeded && !smartClipboardEnabled) {
++        if (enableIfNeeded && !sharedPrefs.getBoolean(KEY_SMART_CLIPBOARD, false)) {
+             sharedPrefs.edit().putBoolean(KEY_SMART_CLIPBOARD, true).apply()
+             clipboardScope.launch(Dispatchers.Main) {
+                 Toast.makeText(appContext, R.string.smart_clipboard_enabled, Toast.LENGTH_SHORT).show()
+             }
+         }
+-        if (!smartClipboardEnabled) return
++        if (!smartClipboardEnabled && !enableIfNeeded) return
+         clipboardScope.launch {
+             try {
+                 val savedCount = storePrimaryClip(clipData)
+diff --git a/sidebar/app/src/main/java/com/libremobileos/sidebar/ui/sidebar/SidebarSettingsPage.kt b/sidebar/app/src/main/java/com/libremobileos/sidebar/ui/sidebar/SidebarSettingsPage.kt
+index fa1c8df..af0c770 100644
+--- a/sidebar/app/src/main/java/com/libremobileos/sidebar/ui/sidebar/SidebarSettingsPage.kt
++++ b/sidebar/app/src/main/java/com/libremobileos/sidebar/ui/sidebar/SidebarSettingsPage.kt
+@@ -1,191 +1,244 @@
++/*
++ * StarkOS v26: the sidebar page in the look of Settings. Same functions as before, the clipboard asks before it clears.
++ */
+ package com.libremobileos.sidebar.ui.sidebar
+ 
++import androidx.activity.compose.BackHandler
++import androidx.compose.animation.core.LinearEasing
++import androidx.compose.animation.core.Animatable
++import androidx.compose.animation.core.tween
++import androidx.compose.foundation.Canvas
+ import androidx.compose.foundation.Image
++import androidx.compose.foundation.background
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.aspectRatio
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.lazy.LazyColumn
+ import androidx.compose.foundation.lazy.items
+-import androidx.compose.material3.Button
++import androidx.compose.foundation.rememberScrollState
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.foundation.verticalScroll
++import androidx.compose.material3.AlertDialog
++import androidx.compose.material3.DropdownMenu
++import androidx.compose.material3.DropdownMenuItem
++import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.CompositionLocalProvider
++import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.collectAsState
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableIntStateOf
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.saveable.rememberSaveable
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+-import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.geometry.CornerRadius
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.drawscope.clipRect
++import androidx.compose.ui.graphics.drawscope.scale
++import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.semantics
++import androidx.compose.ui.text.font.FontWeight
+ import androidx.compose.ui.unit.dp
+ import androidx.navigation.compose.rememberNavController
+ import com.android.settingslib.spa.framework.compose.localNavController
+ import com.android.settingslib.spa.framework.compose.rememberDrawablePainter
+ import com.android.settingslib.spa.framework.theme.SettingsDimension
+-import com.android.settingslib.spa.widget.preference.ListPreference
+-import com.android.settingslib.spa.widget.preference.ListPreferenceModel
+-import com.android.settingslib.spa.widget.preference.ListPreferenceOption
+-import com.android.settingslib.spa.widget.preference.MainSwitchPreference
++import com.android.settingslib.spa.widget.preference.Preference
++import com.android.settingslib.spa.widget.preference.PreferenceModel
+ import com.android.settingslib.spa.widget.preference.SwitchPreference
+ import com.android.settingslib.spa.widget.preference.SwitchPreferenceModel
+ import com.android.settingslib.spa.widget.scaffold.SettingsScaffold
+ import com.android.settingslib.spa.widget.ui.Category
+-import com.libremobileos.sidebar.R
+ import com.libremobileos.sidebar.bean.SidebarAppInfo
+ 
+ @Composable
+-fun SidebarSettingsPage(
+-    viewModel: SidebarSettingsViewModel
+-) {
++fun SidebarSettingsPage(viewModel: SidebarSettingsViewModel) {
+     val navController = rememberNavController()
+-    val mainChecked by viewModel.sidebarEnabledFlow.collectAsState()
+-    val predictedChecked by viewModel.predictedAppsEnabledFlow.collectAsState()
+-    val clipboardChecked by viewModel.smartClipboardEnabledFlow.collectAsState()
+-
++    var picking by rememberSaveable { mutableStateOf(false) }
++    val on by viewModel.sidebarEnabledFlow.collectAsState()
++    BackHandler(picking) { picking = false }
+     CompositionLocalProvider(navController.localNavController()) {
+-        SettingsScaffold(
+-            title = stringResource(R.string.sidebar_label)
+-        ) { paddingValues ->
+-            Column(
+-                modifier = Modifier.padding(paddingValues)
+-            ) {
+-                MainSwitchPreference(object : SwitchPreferenceModel {
+-                    override val title = stringResource(R.string.enable_sideline)
+-                    override val checked = { mainChecked }
+-                    override val changeable = { viewModel.isEnabled }
+-                    override val onCheckedChange: (Boolean) -> Unit = {
+-                        viewModel.setSidebarEnabled(it)
+-                    }
+-                })
+-                if (mainChecked) {
+-                    SidebarSettingSwitch(
+-                        title = stringResource(R.string.sidebar_predicted_apps),
+-                        summary = stringResource(R.string.sidebar_predicted_apps_summary),
+-                        isChecked = predictedChecked,
+-                        onCheckedChange = { viewModel.setPredictedAppsEnabled(it) }
+-                    )
+-                    SidebarSettingSwitch(
+-                        title = stringResource(R.string.smart_clipboard_label),
+-                        summary = stringResource(R.string.smart_clipboard_summary),
+-                        isChecked = clipboardChecked,
+-                        onCheckedChange = { viewModel.setSmartClipboardEnabled(it) }
+-                    )
+-                    if (clipboardChecked) {
+-                        SidebarExpirationPreference(viewModel)
+-                        SidebarClearHistoryButton(viewModel)
+-                    }
+-                    SidebarAppList(viewModel)
+-                }
+-            }
++        SettingsScaffold(title = if (picking) "Pinned apps" else "Sidebar") { padding ->
++            if (picking && on) AppList(viewModel, Modifier.padding(padding))
++            else Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) { Options(viewModel, on) { picking = true } }
+         }
+     }
+ }
+ 
+ @Composable
+-fun SidebarAppList(
+-    viewModel: SidebarSettingsViewModel
+-) {
+-    val sidebarApps by viewModel.appListFlow.collectAsState()
+-    Category(
+-        title = stringResource(R.string.sidebar_app_setting_label)
+-    ) {
+-        LazyColumn {
+-            items(sidebarApps) { appInfo ->
+-                SidebarAppListItem(
+-                    appInfo = appInfo,
+-                    onCheckedChange = { isChecked ->
+-                        if (isChecked) {
+-                            viewModel.addSidebarApp(appInfo)
+-                        } else {
+-                            viewModel.deleteSidebarApp(appInfo)
+-                        }
+-                    }
+-                )
+-            }
++private fun Options(viewModel: SidebarSettingsViewModel, on: Boolean, pick: () -> Unit) {
++    val suggestions by viewModel.predictedAppsEnabledFlow.collectAsState()
++    val clipboard by viewModel.smartClipboardEnabledFlow.collectAsState()
++    val apps by viewModel.appListFlow.collectAsState()
++    Picture(on)
++    Category { Toggle("Sidebar", "Swipe in from the edge", on, viewModel.isEnabled) { viewModel.setSidebarEnabled(it) } }
++    if (!on) {
++        if (clipboard) Text(
++            "Smart Clipboard is paused while the sidebar is off. It goes on with your settings when you turn the sidebar on.",
++            Modifier.padding(horizontal = 32.dp, vertical = 12.dp),
++            color = MaterialTheme.colorScheme.onSurfaceVariant,
++            style = MaterialTheme.typography.bodyMedium,
++        )
++        return
++    }
++    Category(title = "Apps") {
++        Preference(object : PreferenceModel {
++            override val title = "Pinned apps"
++            override val summary = { apps.count { it.isSidebarApp }.let { if (it == 1) "1 app" else "$it apps" } }
++            override val onClick = pick
++        })
++        Toggle("App suggestions", "Up to 6 apps below the pinned ones", suggestions) { viewModel.setPredictedAppsEnabled(it) }
++    }
++    Category(title = "Clipboard") {
++        Toggle("Smart Clipboard", "Keeps text and pictures you copy, share or drop", clipboard) { viewModel.setSmartClipboardEnabled(it) }
++        if (clipboard) {
++            KeepFor(viewModel)
++            ClearNow(viewModel)
+         }
+     }
+ }
+ 
+ @Composable
+-fun SidebarAppListItem(
+-    appInfo: SidebarAppInfo,
+-    onCheckedChange: (Boolean) -> Unit
+-) {
+-    var appChecked = rememberSaveable { mutableStateOf(appInfo.isSidebarApp) }
+-    SwitchPreference(
+-        model = object : SwitchPreferenceModel {
+-            override val title = appInfo.label
+-            override val icon = @Composable {
+-                Image(
+-                    painter = rememberDrawablePainter(appInfo.icon),
+-                    contentDescription = appInfo.label,
+-                    modifier = Modifier.size(SettingsDimension.appIconItemSize)
+-                )
+-            }
+-            override val checked = { appChecked.value }
+-            override val onCheckedChange: (Boolean) -> Unit = {
+-                appChecked.value = it
+-                onCheckedChange(it)
++private fun Toggle(name: String, about: String, on: Boolean, usable: Boolean = true, change: (Boolean) -> Unit) =
++    SwitchPreference(object : SwitchPreferenceModel {
++        override val title = name
++        override val summary = { about }
++        override val checked = { on }
++        override val changeable = { usable }
++        override val onCheckedChange: (Boolean) -> Unit = change
++    })
++
++@Composable
++private fun KeepFor(viewModel: SidebarSettingsViewModel) {
++    val now by viewModel.expirationMinutesFlow.collectAsState()
++    var open by remember { mutableStateOf(false) }
++    val times = listOf(15 to "15 minutes", 60 to "1 hour", 1440 to "1 day", 10080 to "1 week", 0 to "Forever")
++    Box(Modifier.fillMaxWidth()) {
++        Preference(object : PreferenceModel {
++            override val title = "Keep for"
++            override val summary = { times.firstOrNull { it.first == now }?.second ?: "$now minutes" }
++            override val onClick = { open = true }
++        })
++        Box(Modifier.align(Alignment.BottomEnd).padding(end = 24.dp)) {
++            DropdownMenu(open, { open = false }, shape = RoundedCornerShape(20.dp)) {
++                times.forEach { (minutes, name) ->
++                    DropdownMenuItem(
++                        text = {
++                            Text(name, fontWeight = if (minutes == now) FontWeight.Bold else FontWeight.Normal,
++                                color = if (minutes == now) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
++                        },
++                        onClick = {
++                            open = false
++                            viewModel.setClipboardExpirationHours(minutes)
++                        },
++                    )
++                }
+             }
+-        },
+-    )
++        }
++    }
+ }
+ 
+ @Composable
+-fun SidebarSettingSwitch(
+-    title: String,
+-    summary: String?,
+-    isChecked: Boolean,
+-    onCheckedChange: (Boolean) -> Unit
+-) {
+-    SwitchPreference(
+-        model = object : SwitchPreferenceModel {
+-            override val title = title
+-            override val summary = { summary ?: "" }
+-            override val checked = { isChecked }
+-            override val onCheckedChange: (Boolean) -> Unit = {
+-                onCheckedChange(it)
+-            }
++private fun ClearNow(viewModel: SidebarSettingsViewModel) {
++    var ask by rememberSaveable { mutableStateOf(false) }
++    Preference(object : PreferenceModel {
++        override val title = "Clear now"
++        override val summary = { "Pinned ones stay" }
++        override val onClick = { ask = true }
++    })
++    if (ask) AlertDialog(
++        onDismissRequest = { ask = false },
++        title = { Text("Clear the clipboard?") },
++        text = { Text("Everything you have not pinned is deleted.") },
++        confirmButton = {
++            TextButton({
++                ask = false
++                viewModel.clearClipboardHistory()
++            }) { Text("Clear") }
+         },
++        dismissButton = { TextButton({ ask = false }) { Text("Cancel") } },
+     )
+ }
+ 
+ @Composable
+-fun SidebarExpirationPreference(viewModel: SidebarSettingsViewModel) {
+-    val expiration by viewModel.expirationMinutesFlow.collectAsState()
+-    val titleStr = stringResource(R.string.smart_clipboard_expiration_label)
+-    val opt15 = stringResource(R.string.smart_clipboard_expiration_15_min)
+-    val opt1 = stringResource(R.string.smart_clipboard_expiration_1_hour)
+-    val opt24 = stringResource(R.string.smart_clipboard_expiration_1_day)
+-    val opt168 = stringResource(R.string.smart_clipboard_expiration_1_week)
+-    val opt0 = stringResource(R.string.smart_clipboard_expiration_forever)
++private fun AppList(viewModel: SidebarSettingsViewModel, modifier: Modifier) {
++    val apps by viewModel.appListFlow.collectAsState()
++    LazyColumn(modifier) { items(apps, key = { "${it.packageName}/${it.activityName}/${it.userId}" }) { AppRow(it, viewModel) } }
++}
+ 
+-    ListPreference(remember(titleStr, opt15, opt1, opt24, opt168, expiration) {
+-        object : ListPreferenceModel {
+-            override val title = titleStr
+-            override val options = listOf(
+-                ListPreferenceOption(id = 15, text = opt15),
+-                ListPreferenceOption(id = 60, text = opt1),
+-                ListPreferenceOption(id = 1440, text = opt24),
+-                ListPreferenceOption(id = 10080, text = opt168),
+-                ListPreferenceOption(id = 0, text = opt0)
+-            )
+-            override val selectedId = mutableIntStateOf(expiration)
+-            override val onIdSelected: (Int) -> Unit = {
+-                viewModel.setClipboardExpirationHours(it)
+-            }
++@Composable
++private fun AppRow(app: SidebarAppInfo, viewModel: SidebarSettingsViewModel) {
++    var pinned by rememberSaveable { mutableStateOf(app.isSidebarApp) }
++    SwitchPreference(object : SwitchPreferenceModel {
++        override val title = app.label
++        override val icon = @Composable {
++            Image(rememberDrawablePainter(app.icon), app.label, Modifier.size(SettingsDimension.appIconItemSize))
++        }
++        override val checked = { pinned }
++        override val onCheckedChange: (Boolean) -> Unit = {
++            pinned = it
++            if (it) viewModel.addSidebarApp(app) else viewModel.deleteSidebarApp(app)
+         }
+     })
+ }
+ 
++private fun step(t: Float, a: Float, b: Float): Float {
++    val x = ((t - a) / (b - a)).coerceIn(0f, 1f)
++    return x * x * (3 - 2 * x)
++}
++
++/** A bar with apps slides in from the edge, one app opens in a small window. Plays once, again on a tap. */
+ @Composable
+-fun SidebarClearHistoryButton(viewModel: SidebarSettingsViewModel) {
+-    Button(
+-        onClick = { viewModel.clearClipboardHistory() },
+-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
++private fun Picture(on: Boolean) {
++    val time = remember { Animatable(0f) }
++    var plays by remember { mutableIntStateOf(0) }
++    LaunchedEffect(plays, on) {
++        time.snapTo(0f)
++        time.animateTo(1f, tween(3800, delayMillis = 250, easing = LinearEasing))
++    }
++    val c = MaterialTheme.colorScheme
++    Canvas(
++        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().aspectRatio(342f / 158f)
++            .clip(RoundedCornerShape(22.dp)).background(c.primaryContainer).clickable { plays++ }
++            .semantics { contentDescription = "A bar with apps slides in from the edge, one app opens in a small window" }
+     ) {
+-        Text(stringResource(R.string.smart_clipboard_clear_history))
++        val t = time.value
++        fun box(x: Float, y: Float, w: Float, h: Float, r: Float, k: Color) = drawRoundRect(k, Offset(x, y), Size(w, h), CornerRadius(r))
++        scale(size.width / 342f, Offset.Zero) {
++            box(128f, 8f, 86f, 142f, 16f, c.onPrimaryContainer)
++            box(133f, 13f, 76f, 132f, 12f, c.surfaceBright)
++            box(142f, 26f, 46f, 8f, 4f, c.primary)
++            box(142f, 42f, 56f, 34f, 8f, c.outlineVariant)
++            box(142f, 84f, 56f, 34f, 8f, c.outlineVariant)
++            if (on) {
++                val bar = step(t, .14f, .32f) - step(t, .62f, .74f)
++                val window = step(t, .5f, .64f)
++                val icons = listOf(Color(0xFF2F86A6), Color(0xFF7652C9), Color(0xFFE09A3C), Color(0xFFD9573F))
++                clipRect(133f, 13f, 209f, 145f) {
++                    if (window > 0f) {
++                        box(139f, 40f, 42f, 66f, 8f, c.primary.copy(alpha = window))
++                        box(142f, 43f, 36f, 60f, 6f, c.surfaceBright.copy(alpha = window))
++                        box(152f, 62f, 16f, 16f, 5f, icons[1].copy(alpha = window))
++                    }
++                    box(184f + 34f * (1 - bar), 32f, 30f, 94f, 11f, c.onPrimaryContainer)
++                    icons.forEachIndexed { i, k -> box(188f + 34f * (1 - bar), 38f + i * 22, 17f, 17f, 5.5f, k) }
++                }
++                val finger = step(t, .04f, .1f) - step(t, .34f, .4f) + step(t, .42f, .46f) - step(t, .54f, .6f)
++                val x = if (t < .41f) 212f - 28f * step(t, .14f, .32f) else 196f
++                drawCircle(c.primary.copy(alpha = .8f * finger.coerceIn(0f, 1f)), 10f, Offset(x, 69f))
++            }
++        }
+     }
+ }
+-- 
+2.43.0
+

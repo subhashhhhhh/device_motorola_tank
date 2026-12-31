@@ -1,0 +1,530 @@
+From 3cc25e13b4f4669b4841e3ec7bcf5b9e080caf5a Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Thu, 31 Dec 2026 17:58:08 +0000
+Subject: [PATCH] StarkOS v26: lock screen widgets, wallpaper blur and dim from
+ Personalise
+
+---
+ .../blueprints/DefaultKeyguardBlueprint.kt    |   3 +
+ .../blueprints/SplitShadeKeyguardBlueprint.kt |   3 +
+ .../layout/sections/LockWidgetsSection.kt     |  55 ++++
+ .../systemui/keyguard/widgets/LockWidgets.kt  | 296 ++++++++++++++++++
+ .../systemui/wallpapers/ImageWallpaper.java   |  59 ++--
+ 5 files changed, 398 insertions(+), 18 deletions(-)
+ create mode 100644 packages/SystemUI/src/com/android/systemui/keyguard/ui/view/layout/sections/LockWidgetsSection.kt
+ create mode 100644 packages/SystemUI/src/com/android/systemui/keyguard/widgets/LockWidgets.kt
+
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/layout/blueprints/DefaultKeyguardBlueprint.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/layout/blueprints/DefaultKeyguardBlueprint.kt
+index 14aefd398f66..d53a38a4b71e 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/layout/blueprints/DefaultKeyguardBlueprint.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/layout/blueprints/DefaultKeyguardBlueprint.kt
+@@ -37,6 +37,7 @@ import com.android.systemui.keyguard.ui.view.layout.sections.KeyguardSectionsMod
+ import com.android.systemui.keyguard.ui.view.layout.sections.KeyguardSectionsModule.Companion.KEYGUARD_BATTERY_CHARGING_SECTION
+ import com.android.systemui.keyguard.ui.view.layout.sections.KeyguardSliceViewSection
+ import com.android.systemui.keyguard.ui.view.layout.sections.KeyguardWeatherViewSection
++import com.android.systemui.keyguard.ui.view.layout.sections.LockWidgetsSection
+ import com.android.systemui.keyguard.ui.view.layout.sections.SmartspaceSection
+ import java.util.Optional
+ import javax.inject.Inject
+@@ -70,6 +71,7 @@ constructor(
+     clockSection: ClockSection,
+     smartspaceSection: SmartspaceSection,
+     keyguardWeatherViewSection: KeyguardWeatherViewSection,
++    lockWidgetsSection: LockWidgetsSection,
+     keyguardSliceViewSection: KeyguardSliceViewSection,
+     udfpsAccessibilityOverlaySection: DefaultUdfpsAccessibilityOverlaySection,
+     defaultIndicationAreaTopSection: DefaultIndicationAreaTopSection,
+@@ -94,6 +96,7 @@ constructor(
+             clockSection,
+             keyguardWeatherViewSection,
+             keyguardSliceViewSection,
++            lockWidgetsSection,
+             defaultDeviceEntrySection,
+             udfpsAccessibilityOverlaySection, // Add LAST: Intentionally has z-order above others
+         )
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/layout/blueprints/SplitShadeKeyguardBlueprint.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/layout/blueprints/SplitShadeKeyguardBlueprint.kt
+index b346e79d2b78..4044bee19424 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/layout/blueprints/SplitShadeKeyguardBlueprint.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/layout/blueprints/SplitShadeKeyguardBlueprint.kt
+@@ -33,6 +33,7 @@ import com.android.systemui.keyguard.ui.view.layout.sections.DefaultStatusBarSec
+ import com.android.systemui.keyguard.ui.view.layout.sections.KeyguardSectionsModule
+ import com.android.systemui.keyguard.ui.view.layout.sections.KeyguardSliceViewSection
+ import com.android.systemui.keyguard.ui.view.layout.sections.KeyguardWeatherViewSection
++import com.android.systemui.keyguard.ui.view.layout.sections.LockWidgetsSection
+ import com.android.systemui.keyguard.ui.view.layout.sections.SmartspaceSection
+ import com.android.systemui.keyguard.ui.view.layout.sections.SplitShadeGuidelines
+ import com.android.systemui.keyguard.ui.view.layout.sections.SplitShadeMediaSection
+@@ -72,6 +73,7 @@ constructor(
+     smartspaceSection: SmartspaceSection,
+     mediaSection: SplitShadeMediaSection,
+     keyguardWeatherViewSection: KeyguardWeatherViewSection,
++    lockWidgetsSection: LockWidgetsSection,
+ ) : KeyguardBlueprint {
+     override val id: String = ID
+ 
+@@ -94,6 +96,7 @@ constructor(
+             clockSection,
+             keyguardWeatherViewSection,
+             keyguardSliceViewSection,
++            lockWidgetsSection,
+             mediaSection,
+             defaultDeviceEntrySection, // Add LAST: Intentionally has z-order above other views.
+         )
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/layout/sections/LockWidgetsSection.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/layout/sections/LockWidgetsSection.kt
+new file mode 100644
+index 000000000000..aad9f5b4296c
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/layout/sections/LockWidgetsSection.kt
+@@ -0,0 +1,55 @@
++/*
++ * Copyright (C) 2026 StarkOS
++ * Licensed under the Apache License, Version 2.0
++ */
++package com.android.systemui.keyguard.ui.view.layout.sections
++
++import android.content.Context
++import android.view.View
++import android.widget.FrameLayout
++import androidx.constraintlayout.widget.ConstraintLayout
++import androidx.constraintlayout.widget.ConstraintSet
++import com.android.systemui.keyguard.shared.model.KeyguardSection
++import com.android.systemui.keyguard.widgets.LockWidgets
++import javax.inject.Inject
++
++/** A strip of four columns below the clock, in the middle. */
++class LockWidgetsSection
++@Inject
++constructor(
++    private val context: Context,
++    private val widgets: LockWidgets,
++) : KeyguardSection() {
++    private var view: FrameLayout? = null
++
++    override fun addViews(constraintLayout: ConstraintLayout) {
++        view = FrameLayout(context).apply { id = ID }.also { constraintLayout.addView(it) }
++    }
++
++    override fun bindData(constraintLayout: ConstraintLayout) {
++        view?.let { widgets.attach(it) }
++    }
++
++    override fun applyConstraints(constraintSet: ConstraintSet) {
++        val density = context.resources.displayMetrics.density
++        constraintSet.apply {
++            clear(ID, ConstraintSet.TOP)
++            constrainWidth(ID, (LockWidgets.WIDTH * density).toInt())
++            constrainHeight(ID, ConstraintSet.WRAP_CONTENT)
++            connect(ID, ConstraintSet.START, ConstraintSet.PARENT_ID, ConstraintSet.START)
++            connect(ID, ConstraintSet.END, ConstraintSet.PARENT_ID, ConstraintSet.END)
++            // LockWidgets moves it below the digits, which only the clock knows
++            connect(ID, ConstraintSet.TOP, ConstraintSet.PARENT_ID, ConstraintSet.TOP)
++        }
++    }
++
++    override fun removeViews(constraintLayout: ConstraintLayout) {
++        widgets.detach()
++        view?.let { constraintLayout.removeView(it) }
++        view = null
++    }
++
++    private companion object {
++        val ID = View.generateViewId()
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/widgets/LockWidgets.kt b/packages/SystemUI/src/com/android/systemui/keyguard/widgets/LockWidgets.kt
+new file mode 100644
+index 000000000000..77e9421330bb
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/widgets/LockWidgets.kt
+@@ -0,0 +1,296 @@
++/*
++ * Copyright (C) 2026 StarkOS
++ * Licensed under the Apache License, Version 2.0
++ */
++package com.android.systemui.keyguard.widgets
++
++import android.appwidget.AppWidgetHost
++import android.appwidget.AppWidgetHostView
++import android.appwidget.AppWidgetManager
++import android.appwidget.AppWidgetProviderInfo
++import android.content.ComponentName
++import android.content.Context
++import android.content.Intent
++import android.database.ContentObserver
++import android.graphics.Outline
++import android.os.Bundle
++import android.os.Handler
++import android.os.Looper
++import android.os.UserHandle
++import android.provider.Settings
++import android.util.Log
++import android.view.View
++import android.view.ViewOutlineProvider
++import android.view.ViewTreeObserver
++import android.widget.FrameLayout
++import android.widget.RemoteViews
++import com.android.systemui.dagger.SysUISingleton
++import com.android.systemui.dagger.qualifiers.Application
++import com.android.systemui.plugins.ActivityStarter
++import com.android.systemui.plugins.statusbar.StatusBarStateController
++import com.android.systemui.res.R
++import com.android.systemui.shared.clocks.LockRoom
++import com.android.systemui.statusbar.policy.KeyguardStateController
++import javax.inject.Inject
++import org.json.JSONArray
++
++/**
++ * Widgets below the clock. Personalise saves which and where, a new one without a number gets its number here, because
++ * only the app that shows a widget may own it. Any fault leaves the lock screen without widgets, never without itself.
++ */
++@SysUISingleton
++class LockWidgets
++@Inject
++constructor(
++    @Application private val context: Context,
++    private val activityStarter: ActivityStarter,
++    private val statusBarState: StatusBarStateController,
++    private val keyguardState: KeyguardStateController,
++) {
++    private data class Item(val id: Int, val provider: String, val x: Int, val y: Int, val w: Int, val h: Int)
++
++    private val main = Handler(Looper.getMainLooper())
++    private val resolver = context.contentResolver
++    private val manager = AppWidgetManager.getInstance(context)
++    private val density = context.resources.displayMetrics.density
++    private var holder: FrameLayout? = null
++    private var listening = false
++    private var shown: List<Item> = emptyList()
++
++    /** Everything a widget does waits for the unlock, buttons too. */
++    private val taps =
++        RemoteViews.InteractionHandler { view, intent, response ->
++            val options = response.getLaunchOptions(view)
++            activityStarter.dismissKeyguardThenExecute(
++                {
++                    RemoteViews.startPendingIntent(view, intent, options)
++                    false
++                },
++                null,
++                true,
++            )
++            true
++        }
++
++    private inner class Host : AppWidgetHost(context, HOST_ID, taps, Looper.getMainLooper()) {
++        override fun onCreateView(c: Context, id: Int, info: AppWidgetProviderInfo?): AppWidgetHostView = RoundView(c)
++    }
++
++    private inner class RoundView(c: Context) : AppWidgetHostView(c, taps) {
++        init {
++            clipToOutline = true
++            outlineProvider =
++                object : ViewOutlineProvider() {
++                    override fun getOutline(view: View, outline: Outline) =
++                        outline.setRoundRect(0, 0, view.width, view.height, CORNER * density)
++                }
++        }
++
++        override fun setPadding(left: Int, top: Int, right: Int, bottom: Int) = super.setPadding(0, 0, 0, 0)
++    }
++
++    private val host by lazy { Host() }
++
++    private val observer =
++        object : ContentObserver(main) {
++            override fun onChange(selfChange: Boolean) = safely { load() }
++        }
++    private val dozing =
++        object : StatusBarStateController.StateListener {
++            override fun onDozeAmountChanged(linear: Float, eased: Float) = look()
++        }
++    private val unlocking =
++        object : KeyguardStateController.Callback {
++            override fun onUnlockedChanged() = look()
++        }
++
++    /** Right below the digits. Smaller if they would reach the fingerprint button otherwise. */
++    private val place =
++        ViewTreeObserver.OnPreDrawListener {
++            holder?.let { arrange(it) }
++            true
++        }
++
++    private fun arrange(view: FrameLayout) {
++        val digits = LockRoom.digitsBottom.value
++        val gap = (GAP_ABOVE * density).toInt()
++        if (view.childCount == 0 || view.height == 0 || digits == 0) {
++            LockRoom.widgetsHeight.value = 0
++            // No big clock: notifications have the screen
++            if (view.childCount > 0) view.visibility = View.INVISIBLE
++            return
++        }
++        view.visibility = View.VISIBLE
++        val button = (view.parent as? View)?.findViewById<View>(R.id.device_entry_icon_view)?.top ?: 0
++        val room = if (button > digits) button - digits - gap - LockRoom.iconsHeight.value else view.height
++        val scale = (room.toFloat() / view.height).coerceIn(SMALLEST, 1f)
++        if (view.scaleX != scale) {
++            view.pivotX = view.width / 2f
++            view.pivotY = 0f
++            view.scaleX = scale
++            view.scaleY = scale
++        }
++        val y = (digits + gap - view.top).toFloat()
++        if (view.translationY != y) view.translationY = y
++        LockRoom.widgetsHeight.value = if (view.transitionAlpha > 0f || statusBarState.dozeAmount > 0f) gap + (view.height * scale).toInt() else 0
++    }
++
++    fun attach(view: FrameLayout) {
++        if (holder != null) detach()
++        holder = view
++        view.viewTreeObserver.addOnPreDrawListener(place)
++        for (key in listOf(CONFIG, HIDE)) resolver.registerContentObserver(Settings.System.getUriFor(key), false, observer, UserHandle.USER_ALL)
++        statusBarState.addCallback(dozing)
++        keyguardState.addCallback(unlocking)
++        safely { load() }
++    }
++
++    fun detach() {
++        resolver.unregisterContentObserver(observer)
++        statusBarState.removeCallback(dozing)
++        keyguardState.removeCallback(unlocking)
++        holder?.viewTreeObserver?.takeIf { it.isAlive }?.removeOnPreDrawListener(place)
++        LockRoom.widgetsHeight.value = 0
++        holder?.removeAllViews()
++        holder = null
++        shown = emptyList()
++        if (listening) safely { host.stopListening() }
++        listening = false
++    }
++
++    private inline fun safely(work: () -> Unit) {
++        try {
++            work()
++        } catch (e: Exception) {
++            Log.w(TAG, "lock screen widgets", e)
++        }
++    }
++
++    /** Not on the always-on display, and not while locked if that was asked for. */
++    private fun look() {
++        val view = holder ?: return
++        val hide = Settings.System.getInt(resolver, HIDE, 0) == 1 && keyguardState.isMethodSecure && !keyguardState.isUnlocked
++        val alpha = if (hide) 0f else 1f - statusBarState.dozeAmount
++        view.transitionAlpha = alpha
++        // Something that can't be seen must not be tapped either
++        val visible = if (alpha > 0f) View.VISIBLE else View.INVISIBLE
++        for (i in 0 until view.childCount) view.getChildAt(i).visibility = visible
++    }
++
++    private fun read(): List<Item>? {
++        val text = Settings.System.getStringForUser(resolver, CONFIG, UserHandle.USER_CURRENT) ?: return emptyList()
++        return runCatching {
++                val all = JSONArray(text)
++                (0 until all.length()).map { i ->
++                    val o = all.getJSONObject(i)
++                    Item(
++                        o.optInt("appWidgetId", -1), o.optString("provider"), o.optInt("cellX").coerceIn(0, COLUMNS - 1),
++                        o.optInt("cellY").coerceIn(0, ROWS - 1), o.optInt("spanX", 1).coerceIn(1, COLUMNS), o.optInt("spanY", 1).coerceIn(1, ROWS),
++                    )
++                }
++            }
++            .getOrNull()
++    }
++
++    private fun load() {
++        val view = holder ?: return
++        // A list that can't be read changes nothing
++        val saved = read() ?: return
++        // A number this phone does not know, for example after a restored backup, is as good as none
++        val known = if (saved.isEmpty()) emptySet() else host.appWidgetIds?.toSet().orEmpty()
++        val items = saved.map { if (it.id >= 0 && it.id !in known) it.copy(id = -1) else it }
++        if (items.isNotEmpty() && !listening) {
++            listening = true
++            host.startListening()
++        }
++        if (number(items)) return // Saving the numbers calls this again
++        if (listening) {
++            val used = items.map { it.id }.toSet()
++            host.appWidgetIds?.filter { it !in used }?.forEach { host.deleteAppWidgetId(it) }
++        }
++        if (items != shown) {
++            view.removeAllViews()
++            items.forEach { item -> safely { add(view, item) } }
++            shown = items
++            view.requestLayout()
++        }
++        if (items.isEmpty() && listening) {
++            listening = false
++            host.stopListening()
++        }
++        look()
++    }
++
++    /** Gives new widgets their number. One that Android refuses is taken off the list. */
++    private fun number(items: List<Item>): Boolean {
++        val fresh = items.filter { it.id < 0 }
++        if (fresh.isEmpty()) return false
++        val numbers = HashMap<Item, Int>()
++        for (item in fresh) {
++            val name = ComponentName.unflattenFromString(item.provider) ?: continue
++            val id = host.allocateAppWidgetId()
++            if (manager.bindAppWidgetIdIfAllowed(id, UserHandle.of(context.userId), name, Bundle())) {
++                numbers[item] = id
++                configure(id)
++            } else {
++                Log.w(TAG, "not allowed: ${item.provider}")
++                host.deleteAppWidgetId(id)
++            }
++        }
++        val all = JSONArray()
++        val old = JSONArray(Settings.System.getStringForUser(resolver, CONFIG, UserHandle.USER_CURRENT))
++        items.forEachIndexed { i, item ->
++            val id = if (item.id < 0) numbers[item] ?: return@forEachIndexed else item.id
++            all.put(old.getJSONObject(i).put("appWidgetId", id))
++        }
++        Settings.System.putStringForUser(resolver, CONFIG, all.toString(), UserHandle.USER_CURRENT)
++        return true
++    }
++
++    /** The app's own setup page, for widgets that need one. */
++    private fun configure(id: Int) {
++        val info = manager.getAppWidgetInfo(id) ?: return
++        val page = info.configure ?: return
++        if (info.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL != 0) return
++        safely {
++            context.startActivityAsUser(
++                Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
++                    .setComponent(page)
++                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
++                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
++                UserHandle.CURRENT,
++            )
++        }
++    }
++
++    private fun add(parent: FrameLayout, item: Item) {
++        val info = manager.getAppWidgetInfo(item.id) ?: return
++        val view = host.createView(context, item.id, info)
++        val w = item.w * CELL + (item.w - 1) * GAP
++        val h = item.h * CELL + (item.h - 1) * GAP
++        view.updateAppWidgetSize(Bundle(), w, h, w, h)
++        parent.addView(
++            view,
++            FrameLayout.LayoutParams((w * density).toInt(), (h * density).toInt()).apply {
++                leftMargin = (item.x * (CELL + GAP) * density).toInt()
++                topMargin = (item.y * (CELL + GAP) * density).toInt()
++            },
++        )
++    }
++
++    companion object {
++        private const val TAG = "LockWidgets"
++        // The same numbers as Personalise: WidgetRepository.kt, LockscreenPreviewTheme.kt, WidgetHostManager.kt
++        private const val CONFIG = "lockscreen_widgets_config"
++        private const val HIDE = "ax_lock_widgets_hide"
++        private const val HOST_ID = 1027
++        private const val COLUMNS = 4
++        private const val ROWS = 2
++        const val CELL = 84
++        const val GAP = 8
++        private const val CORNER = 16f
++        private const val GAP_ABOVE = 14
++        private const val SMALLEST = .4f
++        const val WIDTH = COLUMNS * CELL + (COLUMNS - 1) * GAP
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/wallpapers/ImageWallpaper.java b/packages/SystemUI/src/com/android/systemui/wallpapers/ImageWallpaper.java
+index e57999e5c916..67f14e60fc36 100644
+--- a/packages/SystemUI/src/com/android/systemui/wallpapers/ImageWallpaper.java
++++ b/packages/SystemUI/src/com/android/systemui/wallpapers/ImageWallpaper.java
+@@ -186,6 +186,11 @@ public class ImageWallpaper extends WallpaperService {
+ 
+         @Override
+         public void onCreate(SurfaceHolder surfaceHolder) {
++            for (String key : new String[] {"ax_wallpaper_blur", "ax_wallpaper_blur_type",
++                    "ax_wallpaper_dim", "ax_wallpaper_dim_level"}) {
++                getContentResolver().registerContentObserver(
++                        android.provider.Settings.System.getUriFor(key), false, mAxLook);
++            }
+             Trace.beginSection("ImageWallpaper.CanvasEngine#onCreate");
+             if (DEBUG) {
+                 Log.d(TAG, "onCreate");
+@@ -206,6 +211,7 @@ public class ImageWallpaper extends WallpaperService {
+ 
+         @Override
+         public void onDestroy() {
++            getContentResolver().unregisterContentObserver(mAxLook);
+             Context context = getDisplayContext();
+             if (context != null) {
+                 DisplayManager displayManager = context.getSystemService(DisplayManager.class);
+@@ -301,25 +307,16 @@ public class ImageWallpaper extends WallpaperService {
+             if (canvas != null) {
+                 Rect dest = mSurfaceHolder.getSurfaceFrame();
+                 try {
+-                    int blurType = SystemProperties.getInt("persist.sys.wallpaper.blur_enabled", 0);
+-                    // allow for both home and ls wallpaper, lockscreen only, home only
+-                    if (blurType == 1 || (blurType == 2 && isLockScreenWallpaper()) || (blurType == 3 && !isLockScreenWallpaper())) {
+-                        int userBlurRadius;
+-                        switch (blurType) {
+-                            case 1: // Frosted glass
+-                                userBlurRadius = 200;
+-                                break;
+-                            default: // Glass
+-                                userBlurRadius = 25;
+-                                break;
+-                        }
+-                        bitmap = WallpaperUtils.getBlurredBitmap(bitmap, userBlurRadius, getDisplayContext());
++                    // StarkOS: set by Personalise. Where: 0 nowhere, 1 both, 2 lock screen, 3 home screen
++                    if (axHere(axGet("ax_wallpaper_blur", "persist.sys.wallpaper.blur_enabled", 0))) {
++                        boolean frosted = axGet("ax_wallpaper_blur_type",
++                                "persist.sys.wallpaper.blur_type", 0) == 1;
++                        bitmap = WallpaperUtils.getBlurredBitmap(
++                                bitmap, frosted ? 200 : 25, getDisplayContext());
+                     }
+-                    // allow for both home and ls wallpaper, lockscreen only, home only
+-                    int dimType = SystemProperties.getInt("persist.sys.wallpaper.dim_enabled", 0);
+-                    if (dimType == 1 || (dimType == 2 && isLockScreenWallpaper()) || (dimType == 3 && !isLockScreenWallpaper())) {
+-                        int dimLevel = SystemProperties.getInt("persist.sys.wallpaper.dim_level", 10);
+-                        bitmap = WallpaperUtils.getDimmedBitmap(bitmap, dimLevel);
++                    if (axHere(axGet("ax_wallpaper_dim", "persist.sys.wallpaper.dim_enabled", 0))) {
++                        bitmap = WallpaperUtils.getDimmedBitmap(bitmap, axGet("ax_wallpaper_dim_level",
++                                "persist.sys.wallpaper.dim_level", 10));
+                     }
+                     canvas.drawBitmap(bitmap, null, dest, null);
+                     mDrawn = true;
+@@ -330,6 +327,32 @@ public class ImageWallpaper extends WallpaperService {
+             Trace.endSection();
+         }
+ 
++        private int axGet(String key, String old, int fallback) {
++            return android.provider.Settings.System.getInt(getContentResolver(), key,
++                    SystemProperties.getInt(old, fallback));
++        }
++
++        private boolean axHere(int where) {
++            // One picture for both screens has both flags, and then it is drawn only once
++            final int flags = getWallpaperFlags();
++            return where == 1 || (where == 2 && (flags & FLAG_LOCK) != 0)
++                    || (where == 3 && (flags & android.app.WallpaperManager.FLAG_SYSTEM) != 0);
++        }
++
++        /** Draws again when blur or dim changes, so nothing needs a restart. */
++        private final android.database.ContentObserver mAxLook =
++                new android.database.ContentObserver(null) {
++                    @Override
++                    public void onChange(boolean selfChange) {
++                        mLongExecutor.execute(() -> {
++                            synchronized (mLock) {
++                                mDrawn = false;
++                                drawFrameInternal();
++                            }
++                        });
++                    }
++                };
++
+         private boolean isLockScreenWallpaper() {
+             return getWallpaperFlags() == FLAG_LOCK;
+         }
+-- 
+2.43.0
+

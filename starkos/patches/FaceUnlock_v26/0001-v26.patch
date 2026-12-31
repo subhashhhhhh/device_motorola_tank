@@ -1,0 +1,318 @@
+From d8d68b551be0ed2e024233b5d79278d51358092f Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Thu, 31 Dec 2026 17:58:08 +0000
+Subject: [PATCH] StarkOS v26: Face scan: ring of ticks, clear messages
+
+---
+ res/layout/face_enroll.xml                    | 102 ++++++++----------
+ res/values/strings.xml                        |  36 ++++---
+ .../faceunlock/activities/EnrollActivity.kt   |  48 +++++++--
+ .../faceunlock/view/CircleSurfaceView.kt      |  26 ++---
+ 4 files changed, 123 insertions(+), 89 deletions(-)
+
+diff --git a/res/layout/face_enroll.xml b/res/layout/face_enroll.xml
+index 188de88..7ed7f23 100644
+--- a/res/layout/face_enroll.xml
++++ b/res/layout/face_enroll.xml
+@@ -1,63 +1,55 @@
+ <?xml version="1.0" encoding="utf-8"?>
+-<com.google.android.setupdesign.GlifLayout
++<!-- StarkOS v26 -->
++<LinearLayout
+     xmlns:android="http://schemas.android.com/apk/res/android"
+-    android:icon="@drawable/ic_lock"
+     android:id="@+id/face_enroll"
+     android:layout_width="match_parent"
+-    android:layout_height="match_parent">
++    android:layout_height="match_parent"
++    android:background="?android:attr/colorBackground"
++    android:fitsSystemWindows="true"
++    android:gravity="center_horizontal"
++    android:orientation="vertical"
++    android:padding="16dp">
+ 
+-    <LinearLayout
+-        android:orientation="vertical"
+-        android:clipChildren="false"
+-        android:clipToPadding="false"
+-        android:layout_width="match_parent"
+-        android:layout_height="match_parent"
+-        style="@style/SudContentFrame">
+-
+-        <LinearLayout
+-            android:gravity="center"
+-            android:orientation="vertical"
+-            android:clipChildren="false"
+-            android:clipToPadding="false"
+-            android:layout_width="match_parent"
+-            android:layout_height="0dp"
+-            android:layout_weight="1">
+-
+-            <LinearLayout
+-                android:layout_width="wrap_content"
+-                android:layout_height="wrap_content"
+-                android:orientation="vertical">
++    <TextView
++        android:id="@+id/face_cancel"
++        android:layout_width="wrap_content"
++        android:layout_height="48dp"
++        android:layout_gravity="end"
++        android:background="?android:attr/selectableItemBackgroundBorderless"
++        android:clickable="true"
++        android:focusable="true"
++        android:gravity="center"
++        android:paddingHorizontal="8dp"
++        android:text="@android:string/cancel"
++        android:textColor="?android:attr/colorAccent"
++        android:textFontWeight="700"
++        android:textSize="16sp" />
+ 
+-                <LinearLayout
+-                    android:id="@+id/surface_view"
+-                    android:layout_width="match_parent"
+-                    android:layout_height="wrap_content"
+-                    android:layout_marginTop="48dp"
+-                    android:gravity="center_horizontal">
++    <com.voltageos.faceunlock.view.CircleSurfaceView
++        android:id="@+id/camera_surface"
++        android:layout_width="288dp"
++        android:layout_height="384dp"
++        android:background="#00000000" />
+ 
+-                    <com.voltageos.faceunlock.view.CircleSurfaceView
+-                        android:id="@+id/camera_surface"
+-                        android:layout_width="240.0dip"
+-                        android:layout_height="320.0dip"
+-                        android:background="#00000000" />
+-                </LinearLayout>
++    <TextView
++        android:id="@+id/face_title"
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:accessibilityLiveRegion="polite"
++        android:gravity="center"
++        android:textColor="?android:attr/textColorPrimary"
++        android:textFontWeight="700"
++        android:textSize="26sp" />
+ 
+-                <FrameLayout
+-                    android:layout_width="match_parent"
+-                    android:layout_height="wrap_content">
+-                    <TextView
+-                        android:ellipsize="end"
+-                        android:gravity="center"
+-                        android:layout_gravity="center_horizontal"
+-                        android:id="@+id/face_vendor_message"
+-                        android:layout_width="wrap_content"
+-                        android:layout_height="wrap_content"
+-                        android:layout_marginTop="12dp"
+-                        android:lines="3"
+-                        android:accessibilityLiveRegion="polite"
+-                        style="@style/TextAppearance.FaceErrorText"/>
+-                </FrameLayout>
+-            </LinearLayout>
+-        </LinearLayout>
+-    </LinearLayout>
+-</com.google.android.setupdesign.GlifLayout>
++    <TextView
++        android:id="@+id/face_vendor_message"
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:layout_marginTop="8dp"
++        android:gravity="center"
++        android:minLines="2"
++        android:paddingHorizontal="24dp"
++        android:textColor="?android:attr/textColorSecondary"
++        android:textSize="16sp" />
++</LinearLayout>
+diff --git a/res/values/strings.xml b/res/values/strings.xml
+index 8c427f5..ab7481d 100644
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -3,21 +3,33 @@
+     <string name="app_name">Face Unlock Service</string>
+ 
+     <!-- Enroll activity -->
+-    <string name="face_enroll_title">Center your face in the camera</string>
+-    <string name="face_enroll_description">Hold still, and make sure you\'re in a well lit environment</string>
++    <string name="face_enroll_title">Look at the screen</string>
++    <string name="face_enroll_description">Hold the phone at eye level, about an arm away.</string>
+ 
+     <!-- Try Again activity -->
+-    <string name="face_try_again_title">Couldn\'t capture your face</string>
+-    <string name="face_try_again_description">Tap below to try again. Next time, make sure you\'re in a well lit environment and nothing is obscuring your face</string>
++    <string name="face_try_again_title">That did not work</string>
++    <string name="face_try_again_description">Go to a brighter place and keep your whole face in the circle. Then try again.</string>
+     <string name="btn_try_again">Try again</string>
+ 
+     <!-- Vendor Messages -->
+-    <string name="attr_light_dark">Face needs more light</string>
+-    <string name="attr_light_high">Face has too much light</string>
+-    <string name="attr_light_shadow">Face has too many shadows</string>
+-    <string name="unlock_failed_face_blur">Face is too blurry</string>
+-    <string name="unlock_failed_face_large">Face is too close</string>
+-    <string name="unlock_failed_face_multi">Too many faces detected</string>
+-    <string name="unlock_failed_face_not_complete">Only partial face detected</string>
+-    <string name="unlock_failed_face_small">Face is too far away</string>
++    <string name="attr_light_dark">Too dark</string>
++    <string name="attr_light_high">Too bright</string>
++    <string name="attr_light_shadow">Too many shadows</string>
++    <string name="unlock_failed_face_blur">Hold still</string>
++    <string name="unlock_failed_face_large">Too close</string>
++    <string name="unlock_failed_face_multi">More than one face</string>
++    <string name="unlock_failed_face_not_complete">Only part of your face</string>
++    <string name="unlock_failed_face_small">Too far away</string>
++    <!-- StarkOS: what to do about it -->
++    <string name="face_tip_dark">Turn on a light or go to a brighter place.</string>
++    <string name="face_tip_bright">Turn away from the light.</string>
++    <string name="face_tip_shadow">Turn to the light, so that it falls on your whole face.</string>
++    <string name="face_tip_blur">Keep the phone and your head still for a moment.</string>
++    <string name="face_tip_close">Hold the phone a little further away.</string>
++    <string name="face_tip_far">Hold the phone a little closer.</string>
++    <string name="face_tip_multi">Only your face may be in the circle.</string>
++    <string name="face_tip_part">Move until your whole face is in the circle.</string>
++    <string name="face_tip_go_on">Turn your head a little to each side.</string>
++    <string name="face_go_on">Good, go on</string>
++    <string name="face_done">Your face is saved</string>
+ </resources>
+diff --git a/src/com/voltageos/faceunlock/activities/EnrollActivity.kt b/src/com/voltageos/faceunlock/activities/EnrollActivity.kt
+index 23f8929..40a47a7 100644
+--- a/src/com/voltageos/faceunlock/activities/EnrollActivity.kt
++++ b/src/com/voltageos/faceunlock/activities/EnrollActivity.kt
+@@ -35,6 +35,31 @@ open class EnrollActivity : FaceBaseActivity() {
+     private var mPreferenceHelper: PreferenceHelper? = null
+     private var mSurfaceView: CircleSurfaceView? = null
+     private var mEnrollVendorMessage: TextView? = null
++    private var mTitle: TextView? = null
++    private var mShown = 0
++    private var mShownAt = 0L
++
++    /** StarkOS: one clear sentence and what to do. Stays a second, so the camera cannot make it flicker. */
++    private fun show(title: Int, tip: Int) {
++        val now = android.os.SystemClock.uptimeMillis()
++        if (title == mShown || now - mShownAt < 1000) return
++        mShown = title
++        mShownAt = now
++        mTitle?.setText(title)
++        if (tip != 0) mEnrollVendorMessage?.setText(tip) else mEnrollVendorMessage?.text = ""
++    }
++
++    private fun tip(title: Int) =
++        when (title) {
++            R.string.attr_light_dark -> R.string.face_tip_dark
++            R.string.attr_light_high -> R.string.face_tip_bright
++            R.string.attr_light_shadow -> R.string.face_tip_shadow
++            R.string.unlock_failed_face_blur -> R.string.face_tip_blur
++            R.string.unlock_failed_face_large -> R.string.face_tip_close
++            R.string.unlock_failed_face_small -> R.string.face_tip_far
++            R.string.unlock_failed_face_multi -> R.string.face_tip_multi
++            else -> R.string.face_tip_part
++        }
+     private var mProgress = 0.0f
+     private var mHasCameraPermission = false
+     private var mIsActivityPaused = false
+@@ -76,7 +101,9 @@ open class EnrollActivity : FaceBaseActivity() {
+                         mSurfaceView!!.setProgress(mProgress)
+                     }
+                     if (errorString != 0) {
+-                        mEnrollVendorMessage!!.setText(errorString)
++                        show(errorString, tip(errorString))
++                    } else if (mIsFaceDetected) {
++                        show(R.string.face_go_on, R.string.face_tip_go_on)
+                     }
+                 }
+             }
+@@ -124,9 +151,8 @@ open class EnrollActivity : FaceBaseActivity() {
+                         mProgress = 100.0f
+                         mSurfaceView!!.setProgress(mProgress)
+                         try {
+-                            if (mEnrollVendorMessage != null) {
+-                                mEnrollVendorMessage!!.text = ""
+-                            }
++                            mShownAt = 0L
++                            show(R.string.face_done, 0)
+                             Handler(Looper.getMainLooper()).postDelayed({
+                                 val enrollActivity = this@EnrollActivity
+                                 if (!enrollActivity.isDestroyed) {
+@@ -197,12 +223,16 @@ open class EnrollActivity : FaceBaseActivity() {
+ 
+     private fun init() {
+         setContentView(R.layout.face_enroll)
+-        setHeaderText(R.string.face_enroll_title)
+-        getLayout().setDescriptionText(R.string.face_enroll_description)
++        mTitle = findViewById(R.id.face_title)
++        mShown = 0
++        mShownAt = 0L
++        findViewById<android.view.View>(R.id.face_cancel).setOnClickListener { finish() }
+         mSurfaceView = findViewById(R.id.camera_surface)
+         mProgress = 0.0f
+         mSurfaceView?.setProgress(0.0f)
+         mEnrollVendorMessage = findViewById(R.id.face_vendor_message)
++        show(R.string.face_enroll_title, R.string.face_enroll_description)
++        mShownAt = 0L
+         /**mSurfaceView.postDelayed(new Runnable() {
+          * @Override
+          * public void run() {
+@@ -236,10 +266,8 @@ open class EnrollActivity : FaceBaseActivity() {
+         mEnrollController!!.start(mCameraCallback, 15000)
+     }
+ 
+-    override fun getLayout(): GlifLayout {
+-        return findViewById(R.id.face_enroll)
+-            ?: throw IllegalStateException("Missing required GlifLayout view with id 'face_enroll'")
+-    }
++    // This page has a layout of its own, only TryAgainActivity uses the setup wizard's
++    override fun getLayout(): GlifLayout = throw IllegalStateException("no GlifLayout here")
+ 
+     override fun onDestroy() {
+         super.onDestroy()
+diff --git a/src/com/voltageos/faceunlock/view/CircleSurfaceView.kt b/src/com/voltageos/faceunlock/view/CircleSurfaceView.kt
+index f1db367..894af46 100644
+--- a/src/com/voltageos/faceunlock/view/CircleSurfaceView.kt
++++ b/src/com/voltageos/faceunlock/view/CircleSurfaceView.kt
+@@ -7,7 +7,6 @@ import android.content.Context
+ import android.graphics.Canvas
+ import android.graphics.Paint
+ import android.graphics.Path
+-import android.graphics.RectF
+ import android.util.AttributeSet
+ import android.view.SurfaceView
+ import android.view.animation.AccelerateDecelerateInterpolator
+@@ -56,20 +55,23 @@ class CircleSurfaceView : SurfaceView {
+         val measuredWidth = (measuredWidth / 2).toFloat()
+         val measuredHeight = (measuredHeight / 2).toFloat()
+         val min = measuredWidth.coerceAtMost(measuredHeight)
+-        val rectF = RectF(
+-            measuredWidth - min,
+-            measuredHeight - min,
+-            measuredWidth + min,
+-            measuredHeight + min
+-        )
++        // StarkOS: a ring of ticks that fills up around the picture
+         val paint = Paint()
+         paint.isAntiAlias = true
+-        paint.color = context.getColor(R.color.theme_accent_200)
+-        canvas.drawArc(rectF, 270.0f, 360.0f, true, paint)
+-        paint.color = context.getColor(R.color.theme_accent_primary)
+-        canvas.drawArc(rectF, 270.0f, mProgress * 3.6f, true, paint)
++        paint.strokeCap = Paint.Cap.ROUND
++        paint.strokeWidth = min * 0.028f
++        val ticks = 60
++        val on = context.getColor(R.color.theme_accent_primary)
++        val off = (on and 0x00ffffff) or 0x40000000
++        for (i in 0 until ticks) {
++            val a = Math.toRadians(i * 360.0 / ticks - 90)
++            val x = Math.cos(a).toFloat()
++            val y = Math.sin(a).toFloat()
++            paint.color = if (i < mProgress / 100f * ticks) on else off
++            canvas.drawLine(measuredWidth + x * min * 0.9f, measuredHeight + y * min * 0.9f, measuredWidth + x * min * 0.97f, measuredHeight + y * min * 0.97f, paint)
++        }
+         val path = Path()
+-        path.addCircle(measuredWidth, measuredHeight, min * 0.95f, Path.Direction.CCW)
++        path.addCircle(measuredWidth, measuredHeight, min * 0.82f, Path.Direction.CCW)
+         canvas.clipPath(path)
+         super.draw(canvas)
+         invalidate()
+-- 
+2.43.0
+

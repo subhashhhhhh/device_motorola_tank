@@ -1,0 +1,1150 @@
+From 15f620fb15fa4649d4692db6020b0bbf17f32ece Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Thu, 31 Dec 2026 17:58:08 +0000
+Subject: [PATCH] StarkOS v26: Updater: new look, history, options
+
+---
+ app/Android.bp                                |   4 +
+ app/src/main/AndroidManifest.xml              |  11 +
+ .../main/java/com/voltage/updater/History.kt  | 101 ++++
+ ...sActivity.java => OldUpdatesActivity.java} |   6 +-
+ .../com/voltage/updater/UpdateImporter.kt     |   5 +-
+ .../java/com/voltage/updater/UpdateView.kt    |   2 +-
+ .../java/com/voltage/updater/UpdaterPages.kt  | 472 ++++++++++++++++++
+ .../com/voltage/updater/UpdaterReceiver.java  |   1 +
+ .../com/voltage/updater/UpdatesActivity.kt    | 367 ++++++++++++++
+ .../com/voltage/updater/ui/PreferenceSheet.kt |   8 +-
+ 10 files changed, 966 insertions(+), 11 deletions(-)
+ create mode 100644 app/src/main/java/com/voltage/updater/History.kt
+ rename app/src/main/java/com/voltage/updater/{UpdatesActivity.java => OldUpdatesActivity.java} (98%)
+ create mode 100644 app/src/main/java/com/voltage/updater/UpdaterPages.kt
+ create mode 100644 app/src/main/java/com/voltage/updater/UpdatesActivity.kt
+
+diff --git a/app/Android.bp b/app/Android.bp
+index 730d313..39f73fe 100644
+--- a/app/Android.bp
++++ b/app/Android.bp
+@@ -28,6 +28,10 @@ android_app {
+ 
+     static_libs: [
+         // DO NOT EDIT THIS SECTION MANUALLY
++        "SpaLib",
++        "androidx.activity_activity-compose",
++        "androidx.compose.material3_material3",
++        "androidx.compose.runtime_runtime",
+         "androidx.core_core-ktx",
+         "androidx.appcompat_appcompat",
+         "androidx.cardview_cardview",
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 2839e09..cf35388 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -29,6 +29,7 @@
+             android:excludeFromRecents="true"
+             android:label="@string/display_name"
+             android:exported="true"
++            android:theme="@style/Theme.SpaLib"
+             android:launchMode="singleTop">
+             <intent-filter android:priority="2">
+                 <action android:name="android.settings.SYSTEM_UPDATE_SETTINGS" />
+@@ -44,6 +45,16 @@
+             </intent-filter>
+         </activity>
+ 
++        <!-- StarkOS: the old screen, only for emergencies: am start (as root) -n com.voltage.updater/.OldUpdatesActivity -->
++        <activity
++            android:name=".OldUpdatesActivity"
++            android:excludeFromRecents="true"
++            android:label="@string/display_name"
++            android:exported="false"
++            android:launchMode="singleTop">
++
++        </activity>
++
+         <service
+             android:name=".controller.UpdaterService"
+             android:foregroundServiceType="specialUse">
+diff --git a/app/src/main/java/com/voltage/updater/History.kt b/app/src/main/java/com/voltage/updater/History.kt
+new file mode 100644
+index 0000000..063529d
+--- /dev/null
++++ b/app/src/main/java/com/voltage/updater/History.kt
+@@ -0,0 +1,101 @@
++/* StarkOS: which versions ran on this phone and what they changed. Kept only on the phone. */
++package com.voltage.updater
++
++import android.content.Context
++import android.os.SystemProperties
++import android.util.Log
++import com.voltage.updater.misc.Constants
++import com.voltage.updater.misc.Utils
++import com.voltage.updater.model.UpdateInfo
++import java.io.File
++import org.json.JSONArray
++import org.json.JSONObject
++
++/** [groups]: heading to lines, for example New, Better, Fixed. */
++class Notes(val groups: List<Pair<String, List<String>>>) {
++    val lines get() = groups.flatMap { it.second }
++
++    fun json() = JSONObject().apply { groups.forEach { (head, lines) -> put(head, JSONArray(lines)) } }
++
++    companion object {
++        fun of(o: JSONObject?): Notes {
++            if (o == null) return Notes(emptyList())
++            val heads = listOf("New", "Better", "Fixed").filter { o.has(it) } + o.keys().asSequence().filter { it !in listOf("New", "Better", "Fixed") }
++            return Notes(heads.map { head -> head to (o.optJSONArray(head)?.let { a -> List(a.length()) { a.optString(it) } } ?: emptyList()) })
++        }
++    }
++}
++
++class Installed(val name: String, val build: Long, val time: Long, val dayOnly: Boolean, val size: Long, val notes: Notes)
++
++object History {
++    private const val FILE = "history"
++    private const val LIST = "list"
++    private const val PENDING = "pending"
++
++    private fun prefs(context: Context) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
++
++    val build: Long
++        get() = SystemProperties.getLong(Constants.PROP_BUILD_DATE, 0)
++
++    /** v25, from the fingerprint. */
++    val current: String
++        get() = Regex("/(v\\d+):").find(SystemProperties.get("ro.build.fingerprint"))?.groupValues?.get(1) ?: SystemProperties.get(Constants.PROP_BUILD_VERSION)
++
++    /** v26, from the name of the file. */
++    fun name(update: UpdateInfo): String = Regex("-(v\\d+)\\.zip").find(update.name.orEmpty())?.groupValues?.get(1) ?: update.version.orEmpty()
++
++    /** What the update list says about this update. */
++    fun notes(context: Context, update: UpdateInfo): Notes =
++        runCatching {
++                val all = JSONObject(File(Utils.getCachedUpdateList(context).path).readText()).getJSONArray("response")
++                (0 until all.length()).map { all.getJSONObject(it) }.firstOrNull { it.optString("md5") == update.downloadId }?.optJSONObject("notes")
++            }
++            .getOrNull()
++            .let { Notes.of(it) }
++
++    /** Called when an install starts: size and notes are not known any more after the restart. */
++    fun starting(context: Context, update: UpdateInfo) {
++        val o = JSONObject().put("name", name(update)).put("build", update.timestamp).put("size", update.fileSize).put("notes", notes(context, update).json())
++        prefs(context).edit().putString(PENDING, o.toString()).apply()
++    }
++
++    /** Called after every start of the phone and when the app opens. Adds the running version once. */
++    @Synchronized
++    fun sync(context: Context) {
++        runCatching {
++                val p = prefs(context)
++                val list = JSONArray(p.getString(LIST, null) ?: SEED)
++                val known = (0 until list.length()).any { list.getJSONObject(it).optLong("build") == build }
++                if (!known) {
++                    val pending = p.getString(PENDING, null)?.let { JSONObject(it) }?.takeIf { it.optLong("build") == build }
++                    list.put(
++                        JSONObject().put("name", current).put("build", build).put("time", System.currentTimeMillis() / 1000)
++                            .put("size", pending?.optLong("size") ?: 0L).put("notes", pending?.optJSONObject("notes") ?: JSONObject())
++                    )
++                }
++                if (!known || !p.contains(LIST)) p.edit().putString(LIST, list.toString()).apply()
++            }
++            .onFailure { Log.e("History", "not saved", it) }
++    }
++
++    fun all(context: Context): List<Installed> {
++        sync(context)
++        val list = JSONArray(prefs(context).getString(LIST, null) ?: SEED)
++        return (0 until list.length()).map { list.getJSONObject(it) }
++            .map { Installed(it.optString("name"), it.optLong("build"), it.optLong("time"), it.optBoolean("day"), it.optLong("size"), Notes.of(it.optJSONObject("notes"))) }
++            .sortedByDescending { it.time }
++    }
++
++    // The versions before v26, from the build notes. Sizes only where they are known.
++    private const val SEED =
++        """[
++{"name":"v04","build":4,"time":1797029640,"size":25000000,"notes":{"New":["Open-source sound, Dolby removed","Updater added"]}},
++{"name":"v05","build":5,"time":1797057000,"day":true,"size":0,"notes":{"New":["First update through the Updater"]}},
++{"name":"v12","build":12,"time":1797229920,"day":true,"size":0,"notes":{"New":["Complete log from the start of the phone, to find problems"]}},
++{"name":"v22","build":22,"time":1798525800,"day":true,"size":0,"notes":{"New":["Power button fixed","StarkCamera replaces the old camera","5G bars for Jio and Airtel"]}},
++{"name":"v23","build":23,"time":1798622760,"size":143000000,"notes":{"New":["Personalise, wallpaper effects and StarkBuds","New launcher design"]}},
++{"name":"v24","build":24,"time":1798641120,"size":9000000,"notes":{"Fixed":["Fixes for Personalise and the lock screen clocks"]}},
++{"name":"v25","build":1798704643,"time":1798706640,"size":181000000,"notes":{"New":["New look for Settings with moving pictures","Lock screen clocks are part of the system","New fingerprint icons and animations","Always-on display while you hold the phone","eSIM parts removed"]}}
++]"""
++}
+diff --git a/app/src/main/java/com/voltage/updater/UpdatesActivity.java b/app/src/main/java/com/voltage/updater/OldUpdatesActivity.java
+similarity index 98%
+rename from app/src/main/java/com/voltage/updater/UpdatesActivity.java
+rename to app/src/main/java/com/voltage/updater/OldUpdatesActivity.java
+index 498ac15..038f4b4 100644
+--- a/app/src/main/java/com/voltage/updater/UpdatesActivity.java
++++ b/app/src/main/java/com/voltage/updater/OldUpdatesActivity.java
+@@ -79,9 +79,9 @@ import java.util.ArrayList;
+ import java.util.List;
+ import java.util.UUID;
+ 
+-public class UpdatesActivity extends UpdatesListActivity implements UpdateImporter.Callbacks {
++public class OldUpdatesActivity extends UpdatesListActivity implements UpdateImporter.Callbacks {
+ 
+-    private static final String TAG = "UpdatesActivity";
++    private static final String TAG = "OldUpdatesActivity";
+     private UpdaterService mUpdaterService;
+     private BroadcastReceiver mBroadcastReceiver;
+ 
+@@ -157,7 +157,7 @@ public class UpdatesActivity extends UpdatesListActivity implements UpdateImport
+     }
+ 
+     private void checkAndRequestForPermissionNotification() {
+-        if (ContextCompat.checkSelfPermission(UpdatesActivity.this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
++        if (ContextCompat.checkSelfPermission(OldUpdatesActivity.this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+             registerForActivityResult(new ActivityResultContracts.RequestPermission(), isGranted -> {
+             }).launch(Manifest.permission.POST_NOTIFICATIONS);
+         }
+diff --git a/app/src/main/java/com/voltage/updater/UpdateImporter.kt b/app/src/main/java/com/voltage/updater/UpdateImporter.kt
+index f8e5b53..4ff2b8c 100644
+--- a/app/src/main/java/com/voltage/updater/UpdateImporter.kt
++++ b/app/src/main/java/com/voltage/updater/UpdateImporter.kt
+@@ -25,7 +25,6 @@ import android.os.ParcelFileDescriptor
+ import android.util.Log
+ import androidx.appcompat.app.AlertDialog
+ import androidx.core.content.ContextCompat
+-import com.google.android.material.snackbar.Snackbar
+ import com.voltage.updater.controller.UpdaterController
+ import com.voltage.updater.controller.UpdaterService
+ import com.voltage.updater.misc.StringGenerator
+@@ -38,7 +37,7 @@ import java.text.DateFormat
+ import java.util.zip.ZipEntry
+ import java.util.zip.ZipFile
+ 
+-class UpdateImporter(private val activity: UpdatesActivity, private val callbacks: Callbacks) {
++class UpdateImporter(private val activity: Activity, private val callbacks: Callbacks) {
+     private var workingThread: Thread? = null
+ 
+     fun stopImport() {
+@@ -199,7 +198,7 @@ class UpdateImporter(private val activity: UpdatesActivity, private val callback
+ 
+     private fun showSnackbar(messageResId: Int) {
+         activity.runOnUiThread {
+-            Snackbar.make(activity.requireViewById(android.R.id.content), messageResId, Snackbar.LENGTH_LONG).show()
++            android.widget.Toast.makeText(activity, messageResId, android.widget.Toast.LENGTH_LONG).show()
+         }
+     }
+ 
+diff --git a/app/src/main/java/com/voltage/updater/UpdateView.kt b/app/src/main/java/com/voltage/updater/UpdateView.kt
+index b93c5b5..82d73b7 100644
+--- a/app/src/main/java/com/voltage/updater/UpdateView.kt
++++ b/app/src/main/java/com/voltage/updater/UpdateView.kt
+@@ -312,7 +312,7 @@ class UpdateView : LinearLayout {
+         infoDialog?.dismiss()
+     }
+ 
+-    fun setActivity(activity: UpdatesActivity?) {
++    fun setActivity(activity: OldUpdatesActivity?) {
+         mActivity = activity
+         val tv = TypedValue()
+         mActivity!!.theme.resolveAttribute(android.R.attr.disabledAlpha, tv, true)
+diff --git a/app/src/main/java/com/voltage/updater/UpdaterPages.kt b/app/src/main/java/com/voltage/updater/UpdaterPages.kt
+new file mode 100644
+index 0000000..d7cb7bd
+--- /dev/null
++++ b/app/src/main/java/com/voltage/updater/UpdaterPages.kt
+@@ -0,0 +1,472 @@
++/* StarkOS v26: the pages of the Updater, after the mockups. */
++package com.voltage.updater
++
++import android.text.format.DateFormat
++import android.text.format.DateUtils
++import androidx.activity.compose.BackHandler
++import androidx.compose.animation.animateContentSize
++import androidx.compose.animation.core.Animatable
++import androidx.compose.animation.core.LinearEasing
++import androidx.compose.animation.core.tween
++import androidx.compose.foundation.Canvas
++import androidx.compose.foundation.background
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.aspectRatio
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.heightIn
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.rememberScrollState
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.foundation.verticalScroll
++import androidx.compose.material3.AlertDialog
++import androidx.compose.material3.DropdownMenu
++import androidx.compose.material3.DropdownMenuItem
++import androidx.compose.material3.LinearProgressIndicator
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.CompositionLocalProvider
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.key
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.saveable.rememberSaveable
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.geometry.CornerRadius
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.StrokeCap
++import androidx.compose.ui.graphics.StrokeJoin
++import androidx.compose.ui.graphics.drawscope.DrawScope
++import androidx.compose.ui.graphics.drawscope.Stroke
++import androidx.compose.ui.graphics.drawscope.clipRect
++import androidx.compose.ui.graphics.drawscope.rotate
++import androidx.compose.ui.graphics.drawscope.scale
++import androidx.compose.ui.graphics.drawscope.translate
++import androidx.compose.ui.graphics.vector.PathParser
++import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.semantics
++import androidx.compose.ui.text.TextMeasurer
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.text.drawText
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.text.rememberTextMeasurer
++import androidx.compose.ui.text.style.TextAlign
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import androidx.navigation.compose.rememberNavController
++import com.android.settingslib.spa.framework.compose.localNavController
++import com.android.settingslib.spa.widget.preference.Preference
++import com.android.settingslib.spa.widget.preference.PreferenceModel
++import com.android.settingslib.spa.widget.preference.SwitchPreference
++import com.android.settingslib.spa.widget.preference.SwitchPreferenceModel
++import com.android.settingslib.spa.widget.scaffold.SettingsScaffold
++import com.android.settingslib.spa.widget.ui.Category
++import com.voltage.updater.UpdatesActivity.Companion.mb
++import com.voltage.updater.misc.Constants
++import com.voltage.updater.misc.Utils
++import com.voltage.updater.model.UpdateInfo
++import com.voltage.updater.model.UpdateStatus
++import java.util.Date
++
++@Composable
++fun UpdaterPages(app: UpdatesActivity) {
++    val nav = rememberNavController()
++    var page by rememberSaveable { mutableStateOf("Updater") }
++    BackHandler(page != "Updater") { page = "Updater" }
++    CompositionLocalProvider(nav.localNavController()) {
++        key(page) {
++            SettingsScaffold(title = page) { padding ->
++                Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
++                    app.tick.let { tick ->
++                        when (page) {
++                            "History" -> HistoryPage(app)
++                            "Options" -> OptionsPage(app, tick)
++                            else -> MainPage(app, tick) { page = it }
++                        }
++                    }
++                }
++            }
++        }
++    }
++    app.ask?.let { q ->
++        AlertDialog(
++            onDismissRequest = { app.ask = null; q.dismissed() },
++            title = { Text(q.title) },
++            text = { Text(q.text) },
++            confirmButton = { TextButton({ app.ask = null; q.action() }) { Text(q.yes) } },
++            dismissButton = q.no?.let { no -> { TextButton({ app.ask = null; q.dismissed() }) { Text(no) } } },
++        )
++    }
++    if (app.importing) AlertDialog(onDismissRequest = {}, confirmButton = {}, title = { Text("Reading the file") }, text = { LinearProgressIndicator(Modifier.fillMaxWidth()) })
++}
++
++private fun lastCheck(app: UpdatesActivity): String {
++    val time = app.prefs.getLong(Constants.PREF_LAST_UPDATE_CHECK, 0L)
++    if (time <= 0) return "Not checked yet"
++    val clock = DateFormat.getTimeFormat(app).format(Date(time))
++    return "Last checked " + when {
++        DateUtils.isToday(time) -> "today, $clock"
++        DateUtils.isToday(time + DateUtils.DAY_IN_MILLIS) -> "yesterday, $clock"
++        else -> DateUtils.formatDateTime(app, time, DateUtils.FORMAT_SHOW_DATE)
++    }
++}
++
++@Composable
++private fun MainPage(app: UpdatesActivity, tick: Int, open: (String) -> Unit) {
++    val u = app.update
++    val stage = remember(tick, u) { app.stage(u) }
++    if (u == null || stage == Stage.NONE) {
++        Picture("ok", History.current, "")
++        Head("You are up to date", "StarkOS ${History.current}, Android ${android.os.Build.VERSION.RELEASE}. ${lastCheck(app)}")
++        Buttons { Big(if (app.checking) "Checking" else "Check now", !app.checking) { app.check() } }
++        More(open, app)
++        return
++    }
++    val name = History.name(u)
++    val notes = remember(u.downloadId, tick) { History.notes(app, u) }
++    when (stage) {
++        Stage.NEW -> {
++            Picture("new", History.current, name)
++            Head("StarkOS $name", (if (u.name.orEmpty().contains("incremental")) "Changes only, " else "") + mb(u.fileSize))
++            Buttons { Big("Download and install") { app.download(u) } }
++            News(notes)
++            Note("Keep at least 30% battery. You can use the phone the whole time.")
++        }
++        Stage.READY -> {
++            Picture("new", History.current, name)
++            Head("StarkOS $name", if (u.status == UpdateStatus.INSTALLATION_FAILED) "The last try did not work, your phone is unchanged" else "Downloaded and checked")
++            Buttons {
++                Big("Delete", main = false) { app.cancel(u) }
++                Big("Install") { app.install(u) }
++            }
++            News(notes)
++        }
++        Stage.DONE -> {
++            Picture("done", History.current, name)
++            Head("$name is ready", "Restart to start using it")
++            Buttons {
++                Big("Later", main = false) { app.finish() }
++                Big("Restart now") { app.restart() }
++            }
++            News(notes)
++        }
++        else -> Busy(app, u, stage, name)
++    }
++    if (stage == Stage.NEW || stage == Stage.READY) More(open, app)
++}
++
++@Composable
++private fun Busy(app: UpdatesActivity, u: UpdateInfo, stage: Stage, name: String) {
++    val loading = stage == Stage.DOWNLOADING || stage == Stage.PAUSED
++    val installing = stage == Stage.INSTALLING || stage == Stage.SUSPENDED
++    val waiting = stage == Stage.PAUSED || stage == Stage.SUSPENDED
++    Picture(if (loading) "new" else "install", History.current, name)
++    Head(
++        when (stage) {
++            Stage.DOWNLOADING -> "Downloading $name"
++            Stage.CHECKING -> "Checking $name"
++            Stage.INSTALLING -> if (u.finalizing) "Almost done" else "Installing $name"
++            else -> "Paused"
++        },
++        if (waiting) "Go on whenever you like" else "You can keep using the phone",
++    )
++    val eta = if (u.eta > 0) ", about ${((u.eta + 59) / 60)} min" else ""
++    Bar("Download", if (loading) "${u.progress}%" + (if (stage == Stage.DOWNLOADING) eta else "") else "Done", if (loading) u.progress else 100)
++    Bar("Check", when { installing -> "Genuine"; stage == Stage.CHECKING -> "Running"; else -> "" }, if (installing) 100 else 0, stage == Stage.CHECKING)
++    val left = if (stage == Stage.INSTALLING) app.minutesLeft(u.installProgress) else null
++    Bar("Install", if (installing) "${u.installProgress}%" + (left?.let { ", about $it min" } ?: "") else "", if (installing) u.installProgress else 0)
++    if (stage != Stage.CHECKING) Buttons {
++        if (waiting) Big("Go on") { app.resume(u) } else Big("Pause", main = false) { app.pause(u) }
++        Big("Cancel", main = false) { app.cancel(u) }
++    }
++    Category { Faster(app) }
++}
++
++@Composable
++private fun More(open: (String) -> Unit, app: UpdatesActivity) {
++    val last = remember { History.all(app).firstOrNull() }
++    Category {
++        Item("History", "All versions and what changed" + (last?.let { ". ${it.name}, ${day(it.time)}" } ?: "")) { open("History") }
++        Item("Install from a file", "An update you saved before") { app.openFile() }
++    }
++    Category { Item("Options", "Automatic check, recovery") { open("Options") } }
++}
++
++private fun day(seconds: Long) = java.text.SimpleDateFormat("d MMM", java.util.Locale.ENGLISH).format(Date(seconds * 1000))
++
++@Composable
++private fun OptionsPage(app: UpdatesActivity, tick: Int) {
++    val u = app.update
++    fun on(key: String, fallback: Boolean) = app.prefs.getBoolean(key, fallback)
++    Category(title = "Check") {
++        Interval(app, tick)
++        Toggle("Warn me on mobile data", "Before a big download", on(Constants.PREF_METERED_NETWORK_WARNING, on(Constants.PREF_MOBILE_DATA_WARNING, true))) { app.put(Constants.PREF_METERED_NETWORK_WARNING, it) }
++    }
++    Category(title = "Install") {
++        Faster(app)
++        if (!Utils.isDeleteUpdatesForceEnabled(app)) Toggle("Delete the file afterwards", "Frees the space after the restart", on(Constants.PREF_AUTO_DELETE_UPDATES, false)) { app.put(Constants.PREF_AUTO_DELETE_UPDATES, it) }
++        if (!app.resources.getBoolean(R.bool.config_hideRecoveryUpdate)) {
++            if (Utils.isRecoveryUpdateExecPresent())
++                Toggle("Update the recovery too", "", android.os.SystemProperties.getBoolean(Constants.UPDATE_RECOVERY_PROPERTY, false)) { app.setRecovery(it) }
++            else Toggle("Update the recovery too", "Always on, it is part of every update on this phone", true, false) {}
++        }
++    }
++    val stage = app.stage(u)
++    val saved = u != null && stage == Stage.READY
++    Category(title = "Update file") {
++        Item("Save the update as a file", if (saved) "For later or for a computer" else "Only after a download", saved) { u?.let(app::saveFile) }
++        Item("Copy the download link", if (u?.availableOnline == true) "" else "Only while there is an update", u?.availableOnline == true) { u?.let(app::copyLink) }
++    }
++}
++
++@Composable
++private fun Faster(app: UpdatesActivity) {
++    if (!Utils.isABDevice() || Utils.isABPerfModeForceEnabled(app)) return
++    // The installer itself takes "on" when nothing was chosen yet
++    Toggle("Install faster", "The phone can get warm and slow", app.prefs.getBoolean(Constants.PREF_AB_PERF_MODE, true)) { app.put(Constants.PREF_AB_PERF_MODE, it) }
++}
++
++@Composable
++private fun Interval(app: UpdatesActivity, tick: Int) {
++    val names = listOf("Never", "Every day", "Every week", "Every month")
++    val now = remember(tick) { Utils.getUpdateCheckSetting(app).coerceIn(0, 3) }
++    var open by remember { mutableStateOf(false) }
++    Box(Modifier.fillMaxWidth()) {
++        Item("Look for updates", names[now]) { open = true }
++        Box(Modifier.align(Alignment.BottomEnd).padding(end = 24.dp)) {
++            DropdownMenu(open, { open = false }, shape = RoundedCornerShape(20.dp)) {
++                names.forEachIndexed { i, name ->
++                    DropdownMenuItem(
++                        text = { Text(name, fontWeight = if (i == now) FontWeight.Bold else FontWeight.Normal, color = if (i == now) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) },
++                        onClick = {
++                            open = false
++                            app.setInterval(i)
++                        },
++                    )
++                }
++            }
++        }
++    }
++}
++
++@Composable
++private fun HistoryPage(app: UpdatesActivity) {
++    val all = remember { History.all(app) }
++    val c = MaterialTheme.colorScheme
++    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
++        all.forEachIndexed { i, v ->
++            val now = v.build == History.build
++            var open by rememberSaveable(v.build) { mutableStateOf(now) }
++            Box(Modifier.fillMaxWidth()) {
++                Canvas(Modifier.matchParentSize()) {
++                    val x = 8.dp.toPx()
++                    val y = 33.dp.toPx()
++                    drawLine(c.outlineVariant, Offset(x, if (i == 0) y else 0f), Offset(x, if (i == all.lastIndex) y else size.height), 2.dp.toPx())
++                    drawCircle(if (now) c.primary else c.surfaceContainer, 7.dp.toPx(), Offset(x, y))
++                    drawCircle(c.primary, 6.5.dp.toPx(), Offset(x, y), style = Stroke(3.dp.toPx()))
++                }
++                Column(
++                    Modifier.padding(start = 30.dp, bottom = 10.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surfaceBright)
++                        .clickable { open = !open }.animateContentSize().padding(horizontal = 16.dp)
++                ) {
++                    Row(Modifier.heightIn(min = 66.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
++                        Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
++                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++                                Text("StarkOS ${v.name}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = c.onSurface)
++                                if (now) Text("Now", Modifier.clip(RoundedCornerShape(7.dp)).background(c.primary).padding(horizontal = 8.dp, vertical = 1.dp), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = c.onPrimary)
++                            }
++                            val date = java.text.SimpleDateFormat("d MMMM", java.util.Locale.ENGLISH).format(Date(v.time * 1000))
++                            Text("Installed $date" + if (v.dayOnly) "" else ", " + DateFormat.getTimeFormat(app).format(Date(v.time * 1000)), fontSize = 13.sp, color = c.onSurfaceVariant)
++                        }
++                        if (v.size > 0) Text(mb(v.size), fontSize = 14.sp, color = c.onSurfaceVariant)
++                        Canvas(Modifier.size(18.dp)) {
++                            scale(size.width / 24f, Offset.Zero) { rotate(if (open) 180f else 0f, Offset(12f, 12f)) { icon("M6 9l6 6 6-6", c.onSurfaceVariant, 2.2f) } }
++                        }
++                    }
++                    if (open) Column(Modifier.padding(bottom = 12.dp)) {
++                        (v.notes.lines.ifEmpty { listOf("No notes for this version") }).forEach { Text(it, Modifier.padding(vertical = 3.dp), fontSize = 14.sp, lineHeight = 20.sp, color = c.onSurfaceVariant) }
++                    }
++                }
++            }
++        }
++    }
++    Note("Saved only on this phone. Nothing is sent anywhere.")
++}
++
++// ---- parts
++
++@Composable
++private fun Head(title: String, about: String) = Column(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
++    Text(title, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
++    Text(about, Modifier.padding(top = 4.dp), fontSize = 14.sp, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
++}
++
++@Composable
++private fun Buttons(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) =
++    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), content = content)
++
++@Composable
++private fun androidx.compose.foundation.layout.RowScope.Big(text: String, usable: Boolean = true, main: Boolean = true, click: () -> Unit) {
++    val c = MaterialTheme.colorScheme
++    Box(
++        Modifier.weight(1f).heightIn(min = 54.dp).clip(RoundedCornerShape(18.dp)).background(if (main) c.primary.copy(alpha = if (usable) 1f else .5f) else c.surfaceBright)
++            .clickable(enabled = usable, role = androidx.compose.ui.semantics.Role.Button, onClick = click),
++        contentAlignment = Alignment.Center,
++    ) { Text(text, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = if (main) c.onPrimary else c.onSurface) }
++}
++
++@Composable
++private fun Bar(name: String, about: String, percent: Int, unsure: Boolean = false) {
++    val c = MaterialTheme.colorScheme
++    Column(Modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.surfaceBright).padding(horizontal = 16.dp, vertical = 18.dp)) {
++        Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
++            Text(name, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.onSurface)
++            Text(about, fontSize = 15.sp, color = c.onSurfaceVariant)
++        }
++        val line = Modifier.fillMaxWidth()
++        if (unsure) LinearProgressIndicator(line, color = c.primary, trackColor = c.outlineVariant)
++        else Canvas(line.heightIn(min = 6.dp)) {
++            val h = 6.dp.toPx()
++            drawRoundRect(c.outlineVariant, size = Size(size.width, h), cornerRadius = CornerRadius(h / 2))
++            if (percent > 0) drawRoundRect(c.primary, size = Size((size.width * percent / 100).coerceAtLeast(h), h), cornerRadius = CornerRadius(h / 2))
++        }
++    }
++}
++
++@Composable
++private fun News(notes: Notes) {
++    if (notes.lines.isEmpty()) return
++    val c = MaterialTheme.colorScheme
++    Text("What is new", Modifier.padding(start = 20.dp, top = 18.dp, bottom = 8.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = c.onSurface)
++    Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.surfaceBright).padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 14.dp)) {
++        notes.groups.filter { it.second.isNotEmpty() }.forEach { (head, lines) ->
++            Text(head, Modifier.padding(top = 12.dp, bottom = 4.dp), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.primary)
++            lines.forEach { Text(it, Modifier.padding(vertical = 4.dp), fontSize = 15.sp, lineHeight = 21.sp, color = c.onSurface) }
++        }
++    }
++}
++
++@Composable
++private fun Note(text: String) = Text(text, Modifier.padding(horizontal = 22.dp, vertical = 10.dp), fontSize = 13.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
++
++@Composable
++private fun Item(name: String, about: String, usable: Boolean = true, click: () -> Unit) =
++    Preference(object : PreferenceModel {
++        override val title = name
++        override val summary = { about }
++        override val enabled = { usable }
++        override val onClick = click
++    })
++
++@Composable
++private fun Toggle(name: String, about: String, on: Boolean, usable: Boolean = true, change: (Boolean) -> Unit) =
++    SwitchPreference(object : SwitchPreferenceModel {
++        override val title = name
++        override val summary = { about }
++        override val checked = { on }
++        override val changeable = { usable }
++        override val onCheckedChange: (Boolean) -> Unit = change
++    })
++
++// ---- pictures, 342 by 158
++
++private fun step(t: Float, a: Float, b: Float): Float {
++    val x = ((t - a) / (b - a)).coerceIn(0f, 1f)
++    return x * x * (3 - 2 * x)
++}
++
++private fun DrawScope.icon(path: String, c: Color, width: Float) =
++    drawPath(PathParser().parsePathString(path).toPath(), c, style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round))
++
++private fun DrawScope.box(x: Float, y: Float, w: Float, h: Float, r: Float, c: Color) = drawRoundRect(c, Offset(x, y), Size(w, h), CornerRadius(r))
++
++private fun DrawScope.words(m: TextMeasurer, text: String, x: Float, middle: Float, c: Color, size: Float) {
++    // The size is in units of the picture, so the font size of the phone does not push it out of its box
++    val it = m.measure(text, TextStyle(fontSize = (size / fontScale).sp, fontWeight = FontWeight.ExtraBold, color = c))
++    translate(x - it.size.width / density / 2, middle - it.size.height / density / 2) { scale(1 / density, Offset.Zero) { drawText(it) } }
++}
++
++@Composable
++private fun Picture(kind: String, old: String, new: String) {
++    val time = remember(kind) { Animatable(0f) }
++    var plays by remember { mutableIntStateOf(0) }
++    LaunchedEffect(kind, plays) {
++        do {
++            time.snapTo(0f)
++            time.animateTo(1f, tween(if (kind == "install") 6000 else 3800, delayMillis = 250, easing = LinearEasing))
++        } while (kind == "install")
++    }
++    val c = MaterialTheme.colorScheme
++    val m = rememberTextMeasurer()
++    val about = when (kind) {
++        "ok" -> "The phone has the newest version"
++        "new" -> "$new moves from the cloud to the phone"
++        "install" -> "$old keeps running while $new gets installed next to it"
++        else -> "A restart starts $new"
++    }
++    Canvas(
++        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().aspectRatio(342f / 158f).clip(RoundedCornerShape(22.dp))
++            .background(c.primaryContainer).clickable { plays++ }.semantics { contentDescription = about }
++    ) {
++        val t = time.value
++        scale(size.width / 342f, Offset.Zero) {
++            when (kind) {
++                "ok" -> {
++                    box(140f, 18f, 62f, 122f, 13f, c.onPrimaryContainer)
++                    box(144f, 22f, 54f, 114f, 9.5f, c.surfaceBright)
++                    words(m, old, 171f, 78f, c.onSurface, 22f)
++                    val k = step(t, .1f, .22f) * 1.2f - .2f * step(t, .22f, .3f)
++                    if (k > 0f) scale(k, Offset(171f, 112f)) {
++                        drawCircle(c.primary, 12f, Offset(171f, 112f))
++                        icon("M165 112l4.500 4.500 8-9", c.onPrimary, 3f)
++                    }
++                }
++                "new" -> {
++                    icon("M250 96a22 22 0 0 1-3-43.500A32 32 0 0 1 308 48a24 24 0 0 1 1 48z", c.onPrimaryContainer, 4.5f)
++                    box(60f, 18f, 62f, 122f, 13f, c.onPrimaryContainer)
++                    box(64f, 22f, 54f, 114f, 9.5f, c.surfaceBright)
++                    words(m, old, 91f, 77f, c.onSurface, 20f)
++                    val way = step(t, .14f, .64f)
++                    val a = step(t, .04f, .14f) - step(t, .66f, .78f)
++                    if (a > 0f) {
++                        val x = 252f - 152f * way
++                        box(x, 58f, 50f, 34f, 11f, c.primary.copy(alpha = a))
++                        words(m, new, x + 25f, 75f, c.onPrimary.copy(alpha = a), 16f)
++                    }
++                }
++                "install" -> {
++                    for (x in listOf(52f, 182f)) {
++                        box(x, 22f, 108f, 94f, 18f, c.onPrimaryContainer)
++                        box(x + 4.5f, 26.5f, 99f, 85f, 14f, c.surfaceBright)
++                    }
++                    val h = 85f * (step(t, 0f, .8f) - step(t, .94f, 1f))
++                    clipRect(186.5f, 111.5f - h, 285.5f, 111.5f) { box(186.5f, 26.5f, 99f, 85f, 14f, c.primary.copy(alpha = .45f)) }
++                    words(m, old, 106f, 69f, c.onSurface, 24f)
++                    words(m, new, 236f, 69f, c.onSurface, 24f)
++                    words(m, "You use this", 106f, 134f, c.onPrimaryContainer, 13f)
++                    words(m, "Gets installed", 236f, 134f, c.onPrimaryContainer, 13f)
++                }
++                else -> {
++                    rotate(360f * step(t, .15f, .7f), Offset(171f, 79f)) {
++                        icon("M171 25a54 54 0 1 1-46 26", c.primary, 7f)
++                        icon("M122 30l2 23 22-5", c.primary, 7f)
++                    }
++                    words(m, new, 171f, 79f, c.onPrimaryContainer, 25f)
++                }
++            }
++        }
++    }
++}
+diff --git a/app/src/main/java/com/voltage/updater/UpdaterReceiver.java b/app/src/main/java/com/voltage/updater/UpdaterReceiver.java
+index a6b9330..76faa2f 100644
+--- a/app/src/main/java/com/voltage/updater/UpdaterReceiver.java
++++ b/app/src/main/java/com/voltage/updater/UpdaterReceiver.java
+@@ -93,6 +93,7 @@ public class UpdaterReceiver extends BroadcastReceiver {
+         } else if (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) {
+             SharedPreferences pref = PreferenceManager.getDefaultSharedPreferences(context);
+             pref.edit().remove(Constants.PREF_NEEDS_REBOOT_ID).apply();
++            History.INSTANCE.sync(context); // StarkOS: remembers every version that ran here
+ 
+             if (shouldShowUpdateFailedNotification(context)) {
+                 pref.edit().putBoolean(Constants.PREF_INSTALL_NOTIFIED, true).apply();
+diff --git a/app/src/main/java/com/voltage/updater/UpdatesActivity.kt b/app/src/main/java/com/voltage/updater/UpdatesActivity.kt
+new file mode 100644
+index 0000000..d5adc64
+--- /dev/null
++++ b/app/src/main/java/com/voltage/updater/UpdatesActivity.kt
+@@ -0,0 +1,367 @@
++/*
++ * StarkOS v26: the Updater in the look of Settings. Only the screens are new: download, check and install are the
++ * controller and the service of before. The old screen (OldUpdatesActivity) is still in the app, without an entry.
++ */
++package com.voltage.updater
++
++import android.Manifest
++import android.app.Activity
++import android.content.BroadcastReceiver
++import android.content.ComponentName
++import android.content.Context
++import android.content.Intent
++import android.content.IntentFilter
++import android.content.ServiceConnection
++import android.content.pm.PackageManager
++import android.net.Uri
++import android.os.BatteryManager
++import android.os.Bundle
++import android.os.IBinder
++import android.os.PowerManager
++import android.os.SystemClock
++import android.os.SystemProperties
++import android.util.Log
++import android.widget.Toast
++import androidx.activity.ComponentActivity
++import androidx.activity.compose.setContent
++import androidx.activity.result.contract.ActivityResultContracts
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.setValue
++import androidx.core.view.WindowCompat
++import androidx.localbroadcastmanager.content.LocalBroadcastManager
++import androidx.preference.PreferenceManager
++import com.android.settingslib.spa.framework.theme.SettingsTheme
++import com.voltage.updater.controller.UpdaterController
++import com.voltage.updater.controller.UpdaterService
++import com.voltage.updater.download.DownloadClient
++import com.voltage.updater.misc.Constants
++import com.voltage.updater.misc.Utils
++import com.voltage.updater.model.Update
++import com.voltage.updater.model.UpdateInfo
++import com.voltage.updater.model.UpdateStatus
++import java.io.File
++import java.util.UUID
++
++enum class Stage { NONE, NEW, DOWNLOADING, PAUSED, CHECKING, READY, INSTALLING, SUSPENDED, DONE }
++
++/** A question or a message in front of the page. */
++class Ask(val title: String, val text: String, val yes: String, val no: String? = "Cancel", val dismissed: () -> Unit = {}, val action: () -> Unit = {})
++
++class UpdatesActivity : ComponentActivity(), UpdateImporter.Callbacks {
++    private var service: UpdaterService? = null
++    private var bound = false
++    val prefs by lazy { PreferenceManager.getDefaultSharedPreferences(this) }
++    private val importer by lazy { UpdateImporter(this, this) }
++
++    /** Goes up whenever something changed, the page reads everything again. */
++    var tick by mutableIntStateOf(0)
++    var checking by mutableStateOf(false)
++    var importing by mutableStateOf(false)
++    var ask by mutableStateOf<Ask?>(null)
++    private var started = 0L
++    private var startedAt = -1
++
++    private val controller get() = service?.updaterController
++
++    val update: UpdateInfo?
++        get() = controller?.updates?.maxByOrNull { it.timestamp }
++
++    private val export =
++        registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri: Uri? ->
++            val file = update?.file
++            if (uri != null && file != null)
++                startService(
++                    Intent(this, ExportUpdateService::class.java).setAction(ExportUpdateService.ACTION_START_EXPORTING)
++                        .putExtra(ExportUpdateService.EXTRA_SOURCE_FILE, file).putExtra(ExportUpdateService.EXTRA_DEST_URI, uri)
++                )
++        }
++    private val notify = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
++
++    private val receiver =
++        object : BroadcastReceiver() {
++            override fun onReceive(context: Context, intent: Intent) {
++                if (intent.action == UpdaterController.ACTION_UPDATE_STATUS) changed(intent.getStringExtra(UpdaterController.EXTRA_DOWNLOAD_ID))
++                tick++
++            }
++        }
++
++    private val connection =
++        object : ServiceConnection {
++            override fun onServiceConnected(name: ComponentName, binder: IBinder) {
++                service = (binder as UpdaterService.LocalBinder).service
++                val saved = Utils.getCachedUpdateList(this@UpdatesActivity)
++                if (saved.exists()) runCatching { load(saved) }.onFailure { Log.e(TAG, "saved list", it) } else check()
++                tick++
++            }
++
++            override fun onServiceDisconnected(name: ComponentName) {
++                service = null
++                tick++
++            }
++        }
++
++    override fun onCreate(savedInstanceState: Bundle?) {
++        setTheme(R.style.Theme_SpaLib) // a live preview still starts with the theme of the installed ROM
++        super.onCreate(savedInstanceState)
++        WindowCompat.setDecorFitsSystemWindows(window, false)
++        History.sync(this)
++        setContent { SettingsTheme { UpdaterPages(this) } }
++        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notify.launch(Manifest.permission.POST_NOTIFICATIONS)
++    }
++
++    override fun onStart() {
++        super.onStart()
++        val intent = Intent(this, UpdaterService::class.java)
++        startService(intent)
++        bound = bindService(intent, connection, Context.BIND_AUTO_CREATE)
++        val filter = IntentFilter()
++        listOf(UpdaterController.ACTION_UPDATE_STATUS, UpdaterController.ACTION_DOWNLOAD_PROGRESS, UpdaterController.ACTION_INSTALL_PROGRESS, UpdaterController.ACTION_UPDATE_REMOVED)
++            .forEach(filter::addAction)
++        LocalBroadcastManager.getInstance(this).registerReceiver(receiver, filter)
++    }
++
++    override fun onStop() {
++        LocalBroadcastManager.getInstance(this).unregisterReceiver(receiver)
++        if (bound) unbindService(connection)
++        bound = false
++        service = null
++        super.onStop()
++    }
++
++    // ---- what is going on
++
++    fun stage(u: UpdateInfo?): Stage {
++        val c = controller ?: return Stage.NONE
++        if (u == null) return Stage.NONE
++        val id = u.downloadId
++        return when {
++            c.isWaitingForReboot(id) || u.status == UpdateStatus.INSTALLED -> Stage.DONE
++            c.isInstallingUpdate(id) -> if (c.isWaitingForResume) Stage.SUSPENDED else Stage.INSTALLING
++            c.isVerifyingUpdate(id) -> Stage.CHECKING
++            c.isDownloading(id) || u.status == UpdateStatus.STARTING -> Stage.DOWNLOADING
++            u.persistentStatus == UpdateStatus.Persistent.VERIFIED -> Stage.READY
++            u.persistentStatus == UpdateStatus.Persistent.INCOMPLETE -> Stage.PAUSED
++            else -> Stage.NEW
++        }
++    }
++
++    private fun changed(id: String?) {
++        val u = id?.let { controller?.getUpdate(it) } ?: return
++        when (u.status) {
++            UpdateStatus.PAUSED_ERROR -> say("The download stopped. Check your connection.")
++            UpdateStatus.VERIFICATION_FAILED -> {
++                wantInstall(null)
++                ask = Ask("The file is damaged", "It was not installed. Download it again.", "OK", null)
++            }
++            UpdateStatus.INSTALLATION_FAILED -> {
++                wantInstall(null)
++                ask = Ask("The update was not installed", "Your phone still runs ${History.current}, nothing changed. You can try again.", "OK", null)
++            }
++            UpdateStatus.VERIFIED -> if (prefs.getString(WANTED, null) == id) install(u, asked = true)
++            else -> {}
++        }
++    }
++
++    private fun wantInstall(id: String?) = prefs.edit().putString(WANTED, id).apply()
++
++    /** Minutes the install still needs, once enough of it was seen. */
++    fun minutesLeft(progress: Int): Int? {
++        if (startedAt < 0 || progress < startedAt) {
++            startedAt = progress
++            started = SystemClock.elapsedRealtime()
++        }
++        val done = progress - startedAt
++        if (done < 4) return null
++        return ((SystemClock.elapsedRealtime() - started) / done * (100 - progress) / 60000).toInt().coerceAtLeast(1)
++    }
++
++    // ---- the list of updates
++
++    fun check() {
++        if (checking) return
++        val saved = Utils.getCachedUpdateList(this)
++        val fresh = File(saved.absolutePath + UUID.randomUUID())
++        checking = true
++        val callback =
++            object : DownloadClient.DownloadCallback {
++                override fun onFailure(cancelled: Boolean) = runOnUiThread {
++                    checking = false
++                    if (!cancelled) say("Could not check. Are you online?")
++                }
++
++                override fun onResponse(headers: DownloadClient.Headers?) {}
++
++                override fun onSuccess() = runOnUiThread {
++                    checking = false
++                    runCatching {
++                            load(fresh)
++                            prefs.edit().putLong(Constants.PREF_LAST_UPDATE_CHECK, System.currentTimeMillis()).apply()
++                            if (saved.exists() && Utils.isUpdateCheckEnabled(this@UpdatesActivity) && Utils.checkForNewUpdates(saved, fresh))
++                                UpdatesCheckReceiver.updateRepeatingUpdatesCheck(this@UpdatesActivity)
++                            UpdatesCheckReceiver.cancelUpdatesCheck(this@UpdatesActivity)
++                            fresh.renameTo(saved)
++                        }
++                        .onFailure {
++                            Log.e(TAG, "new list", it)
++                            say("The list of updates could not be read.")
++                        }
++                    tick++
++                }
++            }
++        runCatching { DownloadClient.Builder().setUrl(Utils.getServerURL(this)).setDestination(fresh).setDownloadCallback(callback).build().start() }
++            .onFailure {
++                checking = false
++                say("Could not check. Are you online?")
++            }
++    }
++
++    private fun load(file: File) {
++        val c = controller ?: return
++        val online = Utils.parseJson(file, true).map { c.addUpdate(it); it.downloadId }
++        c.setUpdatesAvailableOnline(online, true)
++    }
++
++    // ---- buttons
++
++    fun download(u: UpdateInfo) {
++        val start = {
++            wantInstall(u.downloadId)
++            controller?.startDownload(u.downloadId)
++            tick++
++        }
++        if (Utils.isNetworkMetered(this) && prefs.getBoolean(Constants.PREF_METERED_NETWORK_WARNING, true))
++            ask = Ask("Download on mobile data?", "This connection may cost money. The update has ${mb(u.fileSize)}.", "Download") { start() }
++        else start()
++    }
++
++    fun pause(u: UpdateInfo) {
++        if (stage(u) == Stage.INSTALLING) service(UpdaterService.ACTION_INSTALL_SUSPEND) else controller?.pauseDownload(u.downloadId)
++        tick++
++    }
++
++    fun resume(u: UpdateInfo) {
++        startedAt = -1
++        if (stage(u) == Stage.SUSPENDED) service(UpdaterService.ACTION_INSTALL_RESUME)
++        else {
++            wantInstall(u.downloadId)
++            controller?.resumeDownload(u.downloadId)
++        }
++        tick++
++    }
++
++    fun cancel(u: UpdateInfo) {
++        val installing = stage(u).let { it == Stage.INSTALLING || it == Stage.SUSPENDED }
++        ask =
++            if (installing) Ask("Stop the installation?", "Your phone stays on ${History.current}. You can install the update again later.", "Stop", "Go on") {
++                wantInstall(null)
++                service(UpdaterService.ACTION_INSTALL_STOP, u.downloadId)
++            }
++            else Ask("Delete the update file?", "You can download it again at any time.", "Delete") {
++                wantInstall(null)
++                controller?.pauseDownload(u.downloadId)
++                controller?.deleteUpdate(u.downloadId)
++                tick++
++            }
++    }
++
++    /** The checks of the old screen: battery, and no open developer overlay. */
++    fun install(u: UpdateInfo, asked: Boolean = false) {
++        wantInstall(null)
++        when {
++            !Utils.canInstall(u) -> ask = Ask("Cannot be installed", "This file is older than the version on your phone.", "OK", null)
++            !batteryOk() -> ask = Ask("Battery too low", "Charge to ${resources.getInteger(R.integer.battery_ok_percentage_discharging)}%, or plug the phone in with at least ${resources.getInteger(R.integer.battery_ok_percentage_charging)}%.", "OK", null)
++            scratch() -> ask = Ask("Restart first", "A developer change (adb remount) is active. Restart the phone, then install.", "OK", null)
++            else -> {
++                startedAt = -1
++                History.starting(this, u)
++                Utils.triggerUpdate(this, u.downloadId)
++                if (!asked) tick++
++            }
++        }
++    }
++
++    fun restart() = getSystemService(PowerManager::class.java)!!.reboot(null)
++
++    fun openFile() = importer.openImportPicker()
++
++    fun saveFile(u: UpdateInfo) = export.launch(u.name)
++
++    fun copyLink(u: UpdateInfo) = Utils.addToClipboard(this, "Update", u.downloadUrl, "Link copied")
++
++    private fun service(action: String, id: String? = null) {
++        startService(Intent(this, UpdaterService::class.java).setAction(action).apply { if (id != null) putExtra(UpdaterService.EXTRA_DOWNLOAD_ID, id) })
++    }
++
++    private fun batteryOk(): Boolean {
++        val now = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return true
++        if (!now.getBooleanExtra(BatteryManager.EXTRA_PRESENT, false)) return true
++        val percent = 100 * now.getIntExtra(BatteryManager.EXTRA_LEVEL, 100) / now.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
++        val plugged = now.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
++        return percent >= resources.getInteger(if (plugged) R.integer.battery_ok_percentage_charging else R.integer.battery_ok_percentage_discharging)
++    }
++
++    private fun scratch() = runCatching { File("/proc/mounts").useLines { all -> all.any { it.split(" ").getOrNull(1) == "/mnt/scratch" } } }.getOrDefault(false)
++
++    fun say(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
++
++    // ---- options, the same settings as before
++
++    fun setInterval(way: Int) {
++        prefs.edit().putInt(Constants.PREF_AUTO_UPDATES_CHECK_INTERVAL, way).apply()
++        if (Utils.isUpdateCheckEnabled(this)) UpdatesCheckReceiver.scheduleRepeatingUpdatesCheck(this)
++        else {
++            UpdatesCheckReceiver.cancelRepeatingUpdatesCheck(this)
++            UpdatesCheckReceiver.cancelUpdatesCheck(this)
++        }
++        tick++
++    }
++
++    fun put(key: String, on: Boolean) {
++        prefs.edit().putBoolean(key, on).apply()
++        if (key == Constants.PREF_AB_PERF_MODE && Utils.isABDevice()) controller?.setPerformanceMode(on)
++        tick++
++    }
++
++    fun setRecovery(on: Boolean) {
++        SystemProperties.set(Constants.UPDATE_RECOVERY_PROPERTY, on.toString())
++        tick++
++    }
++
++    // ---- install from a file
++
++    @Deprecated("Deprecated in Java")
++    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
++        if (resultCode != Activity.RESULT_OK || !importer.onResult(requestCode, resultCode, data)) super.onActivityResult(requestCode, resultCode, data)
++    }
++
++    override fun onImportStarted() = runOnUiThread { importing = true }
++
++    override fun onImportCompleted(update: Update?) = runOnUiThread {
++        importing = false
++        tick++
++        if (update == null) {
++            ask = Ask("This file does not work", "It is damaged or not an update for this phone.", "OK", null)
++        } else {
++            val drop = {
++                controller?.deleteUpdate(update.downloadId)
++                tick++
++                Unit
++            }
++            ask = Ask("Install this update?", update.version, "Install", "Cancel", drop) { controller?.getUpdate(update.downloadId)?.let { install(it) } }
++        }
++    }
++
++    override fun onDestroy() {
++        importer.stopImport()
++        super.onDestroy()
++    }
++
++    companion object {
++        private const val TAG = "UpdatesActivity"
++        private const val WANTED = "install_after_download"
++
++        fun mb(bytes: Long) = if (bytes >= 1_000_000_000) "%.1f GB".format(bytes / 1e9) else "${(bytes / 1e6).toInt().coerceAtLeast(1)} MB"
++    }
++}
+diff --git a/app/src/main/java/com/voltage/updater/ui/PreferenceSheet.kt b/app/src/main/java/com/voltage/updater/ui/PreferenceSheet.kt
+index c931327..f5ed163 100644
+--- a/app/src/main/java/com/voltage/updater/ui/PreferenceSheet.kt
++++ b/app/src/main/java/com/voltage/updater/ui/PreferenceSheet.kt
+@@ -17,7 +17,7 @@ import android.widget.Toast
+ import androidx.fragment.app.Fragment
+ import androidx.preference.PreferenceManager
+ import com.voltage.updater.R
+-import com.voltage.updater.UpdatesActivity
++import com.voltage.updater.OldUpdatesActivity
+ import com.voltage.updater.UpdateImporter
+ import com.voltage.updater.UpdatesCheckReceiver
+ import com.voltage.updater.UpdateView
+@@ -40,7 +40,7 @@ class PreferenceSheet : BottomSheetDialogFragment(), UpdateImporter.Callbacks {
+ 
+     private lateinit var mUpdateImporter: UpdateImporter
+ 
+-    private lateinit var updatesActivity: UpdatesActivity
++    private lateinit var updatesActivity: OldUpdatesActivity
+ 
+     private lateinit var updateView: UpdateView
+ 
+@@ -64,7 +64,7 @@ class PreferenceSheet : BottomSheetDialogFragment(), UpdateImporter.Callbacks {
+     @SuppressLint("ClickableViewAccessibility")
+     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+         super.onViewCreated(view, savedInstanceState)
+-        updatesActivity = activity as UpdatesActivity
++        updatesActivity = activity as OldUpdatesActivity
+         with(view) {
+             preferencesAbPerfMode = requireViewById(R.id.preferences_ab_perf_mode)
+             preferencesAutoDeleteUpdates = requireViewById(R.id.preferences_auto_delete_updates)
+@@ -120,7 +120,7 @@ class PreferenceSheet : BottomSheetDialogFragment(), UpdateImporter.Callbacks {
+             })
+         }
+ 
+-        mUpdateImporter = UpdateImporter(requireActivity() as UpdatesActivity, this)
++        mUpdateImporter = UpdateImporter(requireActivity() as OldUpdatesActivity, this)
+ 
+         buttonLocalUpdate.setOnClickListener {
+             mUpdateImporter.openImportPicker()
+-- 
+2.43.0
+
