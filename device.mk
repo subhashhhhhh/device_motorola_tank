@@ -112,13 +112,17 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     StarkCamera
 
-# v23: Personalise, wallpaper effects, lock screen clocks (SystemUI plugin) and earbud support.
+# v23: Personalise, wallpaper effects and earbud support. The lock screen clocks are inside SystemUI from v25.
 # Sources: vendor/starkos, sent by start-build.sh. Module definitions are in those repos.
 PRODUCT_PACKAGES += \
     AxThemePicker \
     AxWallpaperEffects \
-    SystemUIClocks-Stark \
     StarkBuds
+
+# v25: 40 fingerprint icons and 36 animations, chosen in Personalise (VoltageOS leaves them out by default)
+PRODUCT_PACKAGES += \
+    UdfpsIcons \
+    UdfpsAnimations
 
 # Bigger log buffers (debugging: 256K lost the Dec 12 vold hang)
 # persist.logd.size from build.prop is ignored at logd start; ro.logd.size is read at boot
