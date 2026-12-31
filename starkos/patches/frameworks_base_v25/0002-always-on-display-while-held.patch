@@ -1,0 +1,309 @@
+From da5563c644d57d1a252dad7762150c3b0f4520b2 Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Thu, 31 Dec 2026 02:58:40 +0000
+Subject: [PATCH] StarkOS v25: always-on display while the phone is held (lift
+ to view)
+
+---
+ .../android/systemui/doze/DozeLiftToShow.java | 184 ++++++++++++++++++
+ .../android/systemui/doze/DozeTriggers.java   |  16 ++
+ .../systemui/doze/dagger/DozeModule.java      |   3 +
+ .../statusbar/phone/DozeParameters.java       |  11 ++
+ .../statusbar/phone/DozeScrimController.java  |   6 +-
+ 5 files changed, 218 insertions(+), 2 deletions(-)
+ create mode 100644 packages/SystemUI/src/com/android/systemui/doze/DozeLiftToShow.java
+
+diff --git a/packages/SystemUI/src/com/android/systemui/doze/DozeLiftToShow.java b/packages/SystemUI/src/com/android/systemui/doze/DozeLiftToShow.java
+new file mode 100644
+index 000000000000..cc7e2673c8f9
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/doze/DozeLiftToShow.java
+@@ -0,0 +1,184 @@
++/*
++ * SPDX-FileCopyrightText: StarkOS
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package com.android.systemui.doze;
++
++import android.content.Context;
++import android.hardware.Sensor;
++import android.hardware.SensorEvent;
++import android.hardware.SensorEventListener;
++import android.hardware.SensorManager;
++import android.os.Handler;
++import android.provider.Settings;
++
++import com.android.systemui.dagger.qualifiers.Main;
++import com.android.systemui.doze.dagger.DozeScope;
++import com.android.systemui.settings.UserTracker;
++import com.android.systemui.statusbar.phone.DozeParameters;
++import com.android.systemui.util.sensors.AsyncSensorManager;
++
++import java.io.PrintWriter;
++
++import javax.inject.Inject;
++
++/**
++ * Shows the always-on display while the phone is held: Motorola's "lift to view" sensor starts a pulse, lying flat
++ * again (either side) or the longest time ends it. For panels that can't keep a picture while the phone sleeps.
++ */
++@DozeScope
++public class DozeLiftToShow implements DozeMachine.Part {
++    /** Secure settings: 1 = on, and the longest time in seconds. */
++    static final String SETTING = "ax_aod_on_lift";
++    static final String SETTING_SECONDS = "ax_aod_lift_seconds";
++    private static final int DEFAULT_SECONDS = 30;
++
++    private static final String TYPE_LIFT = "com.motorola.sensor.ltv";
++    private static final String TYPE_FLAT_UP = "com.motorola.sensor.flat_up";
++    private static final String TYPE_FLAT_DOWN = "com.motorola.sensor.flat_down";
++    /** The lift sensor also reports the end of a lift, as 2, but not every time. */
++    private static final float LIFTED = 1f;
++    /** Turning the phone in the hand passes through flat. */
++    private static final long FLAT_MS = 400;
++
++    private final Context mContext;
++    private final AsyncSensorManager mSensorManager;
++    private final DozeTriggers mTriggers;
++    private final DozeHost mHost;
++    private final DozeParameters mParameters;
++    private final UserTracker mUserTracker;
++    private final DozeLog mLog;
++    private final Handler mHandler;
++    private final Sensor mLift;
++    private final Sensor mFlatUp;
++    private final Sensor mFlatDown;
++
++    private DozeMachine mMachine;
++    private boolean mWaiting;
++    private boolean mShowing;
++
++    @Inject
++    DozeLiftToShow(Context context, AsyncSensorManager sensorManager, DozeTriggers triggers, DozeHost host,
++            DozeParameters parameters, UserTracker userTracker, DozeLog log, @Main Handler handler) {
++        mContext = context;
++        mSensorManager = sensorManager;
++        mTriggers = triggers;
++        mHost = host;
++        mParameters = parameters;
++        mUserTracker = userTracker;
++        mLog = log;
++        mHandler = handler;
++        mLift = DozeSensors.findSensor(sensorManager, TYPE_LIFT, null);
++        mFlatUp = DozeSensors.findSensor(sensorManager, TYPE_FLAT_UP, null);
++        mFlatDown = DozeSensors.findSensor(sensorManager, TYPE_FLAT_DOWN, null);
++    }
++
++    @Override
++    public void setDozeMachine(DozeMachine dozeMachine) {
++        mMachine = dozeMachine;
++    }
++
++    @Override
++    public void transitionTo(DozeMachine.State oldState, DozeMachine.State newState) {
++        switch (newState) {
++            case DOZE:
++                setShowing(false);
++                setWaiting(isEnabled());
++                break;
++            case DOZE_REQUEST_PULSE:
++                setWaiting(false);
++                mParameters.setLiftPulse(isEnabled()
++                        && mMachine.getPulseReason() == DozeLog.REASON_SENSOR_PICKUP);
++                break;
++            case DOZE_PULSING:
++                setShowing(mParameters.isLiftPulse());
++                break;
++            case DOZE_PULSING_BRIGHT:
++            case DOZE_PULSING_WITHOUT_UI:
++            case DOZE_PULSING_AUTH_UI:
++                break;
++            default:
++                setWaiting(false);
++                setShowing(false);
++        }
++    }
++
++    private boolean isEnabled() {
++        return mLift != null && mFlatUp != null && setting(SETTING, 0) == 1;
++    }
++
++    private int setting(String name, int def) {
++        return Settings.Secure.getIntForUser(mContext.getContentResolver(), name, def, mUserTracker.getUserId());
++    }
++
++    private void setWaiting(boolean waiting) {
++        if (mWaiting == waiting) return;
++        mWaiting = waiting;
++        if (waiting) {
++            mSensorManager.registerListener(mLiftListener, mLift, SensorManager.SENSOR_DELAY_NORMAL, mHandler);
++        } else {
++            mSensorManager.unregisterListener(mLiftListener);
++        }
++    }
++
++    private void setShowing(boolean showing) {
++        if (!showing) mParameters.setLiftPulse(false);
++        if (mShowing == showing) return;
++        mShowing = showing;
++        mHandler.removeCallbacks(mEnd);
++        mHandler.removeCallbacks(mEndLatest);
++        if (showing) {
++            mSensorManager.registerListener(mFlatListener, mFlatUp, SensorManager.SENSOR_DELAY_NORMAL, mHandler);
++            if (mFlatDown != null) {
++                mSensorManager.registerListener(
++                        mFlatListener, mFlatDown, SensorManager.SENSOR_DELAY_NORMAL, mHandler);
++            }
++            mHandler.postDelayed(mEndLatest, Math.max(3, setting(SETTING_SECONDS, DEFAULT_SECONDS)) * 1000L);
++        } else {
++            mSensorManager.unregisterListener(mFlatListener);
++        }
++    }
++
++    private void end(String why) {
++        if (!mShowing) return;
++        mLog.d("LiftToShow end: " + why);
++        mHost.stopPulsing();
++    }
++
++    private final Runnable mEnd = () -> end("put down");
++    private final Runnable mEndLatest = () -> end("longest time");
++
++    private final SensorEventListener mLiftListener = new SensorEventListener() {
++        @Override
++        public void onSensorChanged(SensorEvent event) {
++            if (!mWaiting || event.values[0] != LIFTED) return;
++            mLog.d("LiftToShow lifted");
++            mTriggers.onLiftToShow();
++        }
++
++        @Override
++        public void onAccuracyChanged(Sensor sensor, int accuracy) {}
++    };
++
++    private final SensorEventListener mFlatListener = new SensorEventListener() {
++        private boolean mUp;
++        private boolean mDown;
++
++        @Override
++        public void onSensorChanged(SensorEvent event) {
++            if (TYPE_FLAT_UP.equals(event.sensor.getStringType())) mUp = event.values[0] == 1f;
++            else mDown = event.values[0] == 1f;
++            mHandler.removeCallbacks(mEnd);
++            if (mShowing && (mUp || mDown)) mHandler.postDelayed(mEnd, FLAT_MS);
++        }
++
++        @Override
++        public void onAccuracyChanged(Sensor sensor, int accuracy) {}
++    };
++
++    @Override
++    public void dump(PrintWriter pw) {
++        pw.println("DozeLiftToShow: enabled=" + isEnabled() + " waiting=" + mWaiting + " showing=" + mShowing
++                + " seconds=" + setting(SETTING_SECONDS, DEFAULT_SECONDS));
++    }
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/doze/DozeTriggers.java b/packages/SystemUI/src/com/android/systemui/doze/DozeTriggers.java
+index 8af5a13c9bb5..90033a65dfe2 100644
+--- a/packages/SystemUI/src/com/android/systemui/doze/DozeTriggers.java
++++ b/packages/SystemUI/src/com/android/systemui/doze/DozeTriggers.java
+@@ -377,6 +377,22 @@ public class DozeTriggers implements DozeMachine.Part {
+         }
+     }
+ 
++    /** The phone was picked up and {@link DozeLiftToShow} is on: show the always-on display, not in a pocket. */
++    void onLiftToShow() {
++        final int reason = DozeLog.REASON_SENSOR_PICKUP;
++        if (shouldDropPickupEvent()) {
++            mDozeLog.traceSensorEventDropped(reason, "keyguard occluded");
++            return;
++        }
++        proximityCheckThenCall((isNear) -> {
++            if (isNear != null && isNear) {
++                mDozeLog.traceSensorEventDropped(reason, "prox reporting near");
++                return;
++            }
++            requestPulse(reason, true /* performedProxCheck */, null /* onPulseSuppressedListener */);
++        }, false /* alreadyPerformedProxCheck */, reason);
++    }
++
+     private boolean shouldDropPickupEvent() {
+         return mKeyguardStateController.isOccluded();
+     }
+diff --git a/packages/SystemUI/src/com/android/systemui/doze/dagger/DozeModule.java b/packages/SystemUI/src/com/android/systemui/doze/dagger/DozeModule.java
+index d3009ad5ac1e..c67d793e7888 100644
+--- a/packages/SystemUI/src/com/android/systemui/doze/dagger/DozeModule.java
++++ b/packages/SystemUI/src/com/android/systemui/doze/dagger/DozeModule.java
+@@ -25,6 +25,7 @@ import com.android.systemui.doze.DozeHost;
+ import com.android.systemui.doze.DozeMachine;
+ import com.android.systemui.doze.DozeMinMode;
+ import com.android.systemui.doze.DozePauser;
++import com.android.systemui.doze.DozeLiftToShow;
+ import com.android.systemui.doze.DozeScreenOffPeekController;
+ import com.android.systemui.doze.DozeScreenBrightness;
+ import com.android.systemui.doze.DozeScreenState;
+@@ -73,6 +74,7 @@ public abstract class DozeModule {
+     static DozeMachine.Part[] providesDozeMachineParts(DozePauser dozePauser,
+             DozeFalsingManagerAdapter dozeFalsingManagerAdapter, DozeTriggers dozeTriggers,
+             DozeUi dozeUi, DozeScreenOffPeekController dozeScreenOffPeekController,
++            DozeLiftToShow dozeLiftToShow,
+             DozeScreenState dozeScreenState,
+             DozeScreenBrightness dozeScreenBrightness, DozeWallpaperState dozeWallpaperState,
+             DozeDockHandler dozeDockHandler, DozeMinMode dozeMinMode,
+@@ -81,6 +83,7 @@ public abstract class DozeModule {
+         List<DozeMachine.Part> parts = new ArrayList<>();
+         parts.add(dozePauser);
+         parts.add(dozeScreenOffPeekController);
++        parts.add(dozeLiftToShow);
+         parts.add(dozeFalsingManagerAdapter);
+         parts.add(dozeTriggers);
+         parts.add(dozeUi);
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/phone/DozeParameters.java b/packages/SystemUI/src/com/android/systemui/statusbar/phone/DozeParameters.java
+index 393a9e7a4e2e..7657e0a7830a 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/phone/DozeParameters.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/phone/DozeParameters.java
+@@ -202,6 +202,17 @@ public class DozeParameters implements
+                 mAmbientDisplayConfiguration.quickPickupSensorEnabled(mUserTracker.getUserId());
+     }
+ 
++    private boolean mLiftPulse;
++
++    /** The running pulse is ended by {@link com.android.systemui.doze.DozeLiftToShow}, not by the usual time. */
++    public void setLiftPulse(boolean liftPulse) {
++        mLiftPulse = liftPulse;
++    }
++
++    public boolean isLiftPulse() {
++        return mLiftPulse;
++    }
++
+     public boolean getDisplayStateSupported() {
+         return getBoolean("doze.display.supported", R.bool.doze_display_state_supported);
+     }
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/phone/DozeScrimController.java b/packages/SystemUI/src/com/android/systemui/statusbar/phone/DozeScrimController.java
+index be398548d91b..9242e7688b20 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/phone/DozeScrimController.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/phone/DozeScrimController.java
+@@ -70,7 +70,8 @@ public class DozeScrimController implements StateListener {
+             // instead be managed externally based off the notification's lifetime.
+             // Dock also controls the time out by self.
+             if (mPulseReason != DozeLog.PULSE_REASON_NOTIFICATION
+-                    && mPulseReason != DozeLog.PULSE_REASON_DOCKING) {
++                    && mPulseReason != DozeLog.PULSE_REASON_DOCKING
++                    && !mDozeParameters.isLiftPulse()) {
+                 mHandler.postDelayed(mPulseOut, mDozeParameters.getPulseVisibleDuration());
+                 mHandler.postDelayed(mPulseOutExtended,
+                         mDozeParameters.getPulseVisibleDurationExtended());
+@@ -143,7 +144,8 @@ public class DozeScrimController implements StateListener {
+             // instead be managed externally based off the notification's lifetime.
+             // Dock also controls the time out by itself.
+             if (mPulseReason != DozeLog.PULSE_REASON_NOTIFICATION
+-                    && mPulseReason != DozeLog.PULSE_REASON_DOCKING) {
++                    && mPulseReason != DozeLog.PULSE_REASON_DOCKING
++                    && !mDozeParameters.isLiftPulse()) {
+                 mHandler.postDelayed(mPulseOut, mDozeParameters.getPulseVisibleDuration());
+                 mHandler.postDelayed(mPulseOutExtended,
+                         mDozeParameters.getPulseVisibleDurationExtended());
+-- 
+2.43.0
+
