@@ -1,0 +1,368 @@
+From 470ae74d565132acd66cdd8038ab9375a6ba7512 Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Thu, 31 Dec 2026 04:03:04 +0000
+Subject: [PATCH] StarkOS v25: fingerprint icon looks, own space around the
+ status bar clock and battery
+
+---
+ .../systemui/biometrics/AxFpDrawable.kt       | 136 ++++++++++++++++++
+ .../ui/binder/DeviceEntryIconViewBinder.kt    |   4 +-
+ .../keyguard/ui/view/DeviceEntryIconView.kt   |  25 +++-
+ .../statusbar/phone/PhoneStatusBarView.java   |  78 ++++++++++
+ 4 files changed, 237 insertions(+), 6 deletions(-)
+ create mode 100644 packages/SystemUI/src/com/android/systemui/biometrics/AxFpDrawable.kt
+
+diff --git a/packages/SystemUI/src/com/android/systemui/biometrics/AxFpDrawable.kt b/packages/SystemUI/src/com/android/systemui/biometrics/AxFpDrawable.kt
+new file mode 100644
+index 000000000000..85053cd33977
+--- /dev/null
++++ b/packages/SystemUI/src/com/android/systemui/biometrics/AxFpDrawable.kt
+@@ -0,0 +1,136 @@
++/*
++ * SPDX-FileCopyrightText: StarkOS
++ * SPDX-License-Identifier: Apache-2.0
++ */
++package com.android.systemui.biometrics
++
++import android.content.Context
++import android.content.res.ColorStateList
++import android.graphics.Canvas
++import android.graphics.ColorFilter
++import android.graphics.ColorMatrix
++import android.graphics.ColorMatrixColorFilter
++import android.graphics.Paint
++import android.graphics.PixelFormat
++import android.graphics.Rect
++import android.graphics.drawable.Drawable
++import android.os.UserHandle
++import android.provider.Settings
++import android.util.Log
++
++/** What Personalise saved for the fingerprint icon. Its FingerprintStyle writes the same list. */
++class AxFpStyle private constructor(private val v: List<Int>, private val lockIcon: Int) {
++    private fun at(i: Int, def: Int) = v.getOrElse(i) { def }
++
++    fun icon(aod: Boolean) = if (!aod || at(1, 1) == 1) lockIcon else at(2, 0)
++
++    fun look(aod: Boolean) = if (aod) at(4, MONO) else at(3, COLOUR)
++
++    fun size(aod: Boolean) = at(if (aod) 6 else 5, 100).coerceIn(50, 160) / 100f
++
++    fun brightness(aod: Boolean) = at(if (aod) 8 else 7, 100).coerceIn(20, 100) / 100f
++
++    /** The chosen picture, or [stock] in its own size and brightness. Null when nothing is changed. */
++    fun wrap(context: Context, aod: Boolean, stock: Drawable): Drawable? {
++        val index = icon(aod)
++        val own = if (index > 0) load(context, index) else null
++        if (own == null && size(aod) == 1f && brightness(aod) == 1f) return null
++        return AxFpDrawable(own ?: stock, own != null, look(aod), size(aod), brightness(aod))
++    }
++
++    companion object {
++        const val SETTING = "ax_udfps_style"
++        const val COLOUR = 0
++        const val DIMMED = 1
++        const val MONO = 2
++        private const val PACK = "com.power.hub.udfps.icons"
++
++        @JvmStatic
++        fun read(context: Context): AxFpStyle {
++            val r = context.contentResolver
++            val user = UserHandle.USER_CURRENT
++            val v =
++                Settings.Secure.getStringForUser(r, SETTING, user)?.split(',')?.mapNotNull { it.toIntOrNull() }.orEmpty()
++            val icon = Settings.System.getIntForUser(r, Settings.System.UDFPS_ICON, 0, user)
++            return AxFpStyle(if (v.size >= 9 && v[0] == 1) v else emptyList(), icon)
++        }
++
++        private fun load(context: Context, index: Int): Drawable? =
++            try {
++                val res = context.packageManager.getResourcesForApplication(PACK)
++                val name = res.getStringArray(res.getIdentifier("udfps_icons", "array", PACK))[index]
++                res.getDrawable(res.getIdentifier(name, "drawable", PACK), null)
++            } catch (e: Exception) {
++                Log.w("AxFpStyle", "no fingerprint icon $index", e)
++                null
++            }
++    }
++}
++
++/** Draws [inner] larger or smaller, dimmed or without colour. With [ownColours] the system can't tint it. */
++class AxFpDrawable(
++    private val inner: Drawable,
++    val ownColours: Boolean,
++    look: Int,
++    private val scale: Float,
++    private val brightness: Float,
++) : Drawable(), Drawable.Callback {
++    private val filter: ColorFilter? =
++        if (!ownColours) null
++        else
++            when (look) {
++                AxFpStyle.DIMMED -> ColorMatrixColorFilter(ColorMatrix().apply { setScale(0.6f, 0.6f, 0.6f, 1f) })
++                AxFpStyle.MONO -> ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
++                else -> null
++            }
++    private val paint = Paint().apply { colorFilter = filter }
++    private var alphaNow = 255
++
++    init {
++        inner.callback = this
++    }
++
++    override fun draw(canvas: Canvas) {
++        paint.alpha = (alphaNow * brightness).toInt()
++        if (paint.alpha == 0) return
++        val b = bounds
++        canvas.save()
++        canvas.scale(scale, scale, b.exactCenterX(), b.exactCenterY())
++        canvas.saveLayer(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat(), paint)
++        inner.draw(canvas)
++        canvas.restore()
++        canvas.restore()
++    }
++
++    override fun onBoundsChange(bounds: Rect) {
++        inner.bounds = bounds
++    }
++
++    override fun setAlpha(alpha: Int) {
++        if (alphaNow == alpha) return
++        alphaNow = alpha
++        invalidateSelf()
++    }
++
++    override fun getAlpha() = alphaNow
++
++    override fun setColorFilter(colorFilter: ColorFilter?) {
++        if (!ownColours) inner.colorFilter = colorFilter
++    }
++
++    override fun setTintList(tint: ColorStateList?) {
++        if (!ownColours) inner.setTintList(tint)
++    }
++
++    override fun getIntrinsicWidth() = if (ownColours) -1 else inner.intrinsicWidth
++
++    override fun getIntrinsicHeight() = if (ownColours) -1 else inner.intrinsicHeight
++
++    @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
++
++    override fun invalidateDrawable(who: Drawable) = invalidateSelf()
++
++    override fun scheduleDrawable(who: Drawable, what: Runnable, time: Long) = scheduleSelf(what, time)
++
++    override fun unscheduleDrawable(who: Drawable, what: Runnable) = unscheduleSelf(what)
++}
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/DeviceEntryIconViewBinder.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/DeviceEntryIconViewBinder.kt
+index 245cd264a5e5..a47557de0091 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/DeviceEntryIconViewBinder.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/binder/DeviceEntryIconViewBinder.kt
+@@ -34,6 +34,7 @@ import com.android.internal.graphics.drawable.BackgroundBlurDrawable
+ import com.android.systemui.Flags
+ import com.android.systemui.Flags.enableLockscreenBlur
+ import com.android.systemui.Dependency
++import com.android.systemui.biometrics.AxFpDrawable
+ import com.android.systemui.biometrics.UdfpsIconDrawable
+ import com.android.systemui.common.ui.view.TouchHandlingView
+ import com.android.systemui.keyguard.ui.view.DeviceEntryIconView
+@@ -329,7 +330,8 @@ object DeviceEntryIconViewBinder {
+                             }
+                             fgIconView.imageTintList =
+                                 ColorStateList.valueOf(overrideColor?.toArgb() ?: viewModel.tint)
+-                            if (fgIconView.drawable.current !is UdfpsIconDrawable) {
++                            val shown = fgIconView.drawable.current
++                            if (shown !is UdfpsIconDrawable && (shown as? AxFpDrawable)?.ownColours != true) {
+                                 fgIconView.setPadding(
+                                     viewModel.padding,
+                                     viewModel.padding,
+diff --git a/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/DeviceEntryIconView.kt b/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/DeviceEntryIconView.kt
+index 4651faa8cbec..57a3c98f083d 100644
+--- a/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/DeviceEntryIconView.kt
++++ b/packages/SystemUI/src/com/android/systemui/keyguard/ui/view/DeviceEntryIconView.kt
+@@ -35,6 +35,7 @@ import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+ import com.airbnb.lottie.LottieCompositionFactory
+ import com.airbnb.lottie.LottieDrawable
+ import com.android.systemui.Dependency
++import com.android.systemui.biometrics.AxFpStyle
+ import com.android.systemui.biometrics.UdfpsFpIconDrawable
+ import com.android.systemui.biometrics.UdfpsIconDrawable
+ import com.android.systemui.common.ui.view.TouchHandlingView
+@@ -73,6 +74,7 @@ constructor(
+ 
+     private final val UDFPS_ICON: String =
+             "system:" + Settings.System.UDFPS_ICON
++    private var axStyle: AxFpStyle = AxFpStyle.read(context)
+ 
+     private val fingerprintDrawable: UdfpsIconDrawable = UdfpsFpIconDrawable(context)
+ 
+@@ -91,22 +93,32 @@ constructor(
+         addIconImageView()
+         addTouchHandlingView()
+ 
+-        tunerService.addTunable(this, UDFPS_ICON)
++        clipChildren = false
++        tunerService.addTunable(this, UDFPS_ICON, AxFpStyle.SETTING)
+     }
+ 
+     override fun onTuningChanged(key: String?, value: String?) {
+         when (key) {
+-            UDFPS_ICON -> {
++            UDFPS_ICON, AxFpStyle.SETTING -> {
++                axStyle = AxFpStyle.read(context)
++                val state = iconView.drawableState
+                 iconView.setImageDrawable(null)
+                 animatedIconDrawable = AnimatedStateListDrawable()
+                 setupIconStates()
+                 setupIconTransitions()
+-                iconView.setImageDrawable(animatedIconDrawable) 
++                iconView.setImageDrawable(animatedIconDrawable)
++                animatedIconDrawable.state = state
+             }
+             else -> return
+         }
+     }
+ 
++    override fun onAttachedToWindow() {
++        super.onAttachedToWindow()
++        // An icon larger than the sensor would be cut at its edge.
++        (parent as? ViewGroup)?.clipChildren = false
++    }
++
+     private fun setupAccessibilityDelegate() {
+         accessibilityDelegate =
+             object : AccessibilityDelegate() {
+@@ -160,7 +172,10 @@ constructor(
+             R.id.unlocked,
+         )
+         // FINGERPRINT
+-        if (customUdfpsIcon) {
++        val axIcon = axStyle.wrap(context, false, context.getDrawable(R.drawable.ic_fingerprint)!!)
++        if (axIcon != null) {
++            animatedIconDrawable.addState(getIconState(IconType.FINGERPRINT, false), axIcon, R.id.locked_fp)
++        } else if (customUdfpsIcon) {
+             fingerprintDrawable.setBounds(0, 0, bgView.width, bgView.height)
+             animatedIconDrawable.addState(
+                 getIconState(IconType.FINGERPRINT, false),
+@@ -194,7 +209,7 @@ constructor(
+         }
+         animatedIconDrawable.addState(
+             getIconState(IconType.FINGERPRINT, true),
+-            aodFpDrawable,
++            axStyle.wrap(context, true, aodFpDrawable) ?: aodFpDrawable,
+             R.id.udfps_aod_fp,
+         )
+ 
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/phone/PhoneStatusBarView.java b/packages/SystemUI/src/com/android/systemui/statusbar/phone/PhoneStatusBarView.java
+index 0e366ebd060e..7381f37da2bc 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/phone/PhoneStatusBarView.java
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/phone/PhoneStatusBarView.java
+@@ -20,6 +20,12 @@ import static com.android.systemui.Flags.edtNotAllowedOnStatusBar;
+ 
+ import android.annotation.Nullable;
+ import android.content.Context;
++import com.android.systemui.statusbar.policy.Clock;
++import android.provider.Settings;
++import android.os.UserHandle;
++import android.os.Looper;
++import android.os.Handler;
++import android.database.ContentObserver;
+ import android.content.res.Configuration;
+ import android.content.res.Resources;
+ import android.graphics.Insets;
+@@ -135,6 +141,7 @@ public class PhoneStatusBarView extends FrameLayout {
+     @Override
+     protected void onAttachedToWindow() {
+         super.onAttachedToWindow();
++        watchSpaces(true);
+         if (updateDisplayParameters()) {
+             updateLayoutForCutout();
+         }
+@@ -150,6 +157,7 @@ public class PhoneStatusBarView extends FrameLayout {
+     @Override
+     protected void onDetachedFromWindow() {
+         super.onDetachedFromWindow();
++        watchSpaces(false);
+         mDisplayCutout = null;
+     }
+ 
+@@ -348,6 +356,76 @@ public class PhoneStatusBarView extends FrameLayout {
+                 getResources().getDimensionPixelSize(R.dimen.status_bar_icons_padding_end),
+                 getResources().getDimensionPixelSize(R.dimen.status_bar_icons_padding_bottom)
+         );
++        applyOwnSpaces();
++    }
++
++    /** Space around the clock and the battery in dp, set in Personalise. -1 or nothing: as it was. */
++    private static final String[] SPACES = {
++            "ax_status_clock_start", "ax_status_clock_end", "ax_status_battery_start", "ax_status_battery_end"};
++    private boolean mOwnSpaces = false;
++    private final ContentObserver mSpacesObserver = new ContentObserver(new Handler(Looper.getMainLooper())) {
++        @Override
++        public void onChange(boolean selfChange) {
++            updatePaddings();
++        }
++    };
++
++    private void watchSpaces(boolean watch) {
++        if (!watch) {
++            mContext.getContentResolver().unregisterContentObserver(mSpacesObserver);
++            return;
++        }
++        for (String name : SPACES) {
++            mContext.getContentResolver().registerContentObserver(
++                    Settings.System.getUriFor(name), false, mSpacesObserver, UserHandle.USER_ALL);
++        }
++        mContext.getContentResolver().registerContentObserver(
++                Settings.System.getUriFor("status_bar_clock"), false, mSpacesObserver, UserHandle.USER_ALL);
++        updatePaddings();
++    }
++
++    private int ownSpace(int i) {
++        int dp = Settings.System.getIntForUser(
++                mContext.getContentResolver(), SPACES[i], -1, UserHandle.USER_CURRENT);
++        return dp < 0 ? -1 : Math.round(Math.min(dp, 200) * getResources().getDisplayMetrics().density);
++    }
++
++    private void applyOwnSpaces() {
++        final int clockStart = ownSpace(0);
++        final int clockEnd = ownSpace(1);
++        final int batteryStart = ownSpace(2);
++        final int batteryEnd = ownSpace(3);
++        final boolean own = clockStart >= 0 || clockEnd >= 0 || batteryStart >= 0 || batteryEnd >= 0;
++        if (!own && !mOwnSpaces) return;
++        mOwnSpaces = own;
++        final boolean left = Settings.System.getIntForUser(
++                mContext.getContentResolver(), "status_bar_clock", 2, UserHandle.USER_CURRENT) == 2;
++        final Resources r = getResources();
++        for (int id : new int[] {R.id.clock, R.id.clock_center, R.id.clock_right}) {
++            Clock clock = findViewById(id);
++            if (clock == null) continue;
++            final boolean isLeft = id == R.id.clock;
++            int start = r.getDimensionPixelSize(isLeft ? R.dimen.status_bar_left_clock_starting_padding
++                    : R.dimen.status_bar_clock_starting_padding);
++            int end = r.getDimensionPixelSize(isLeft ? R.dimen.status_bar_left_clock_end_padding
++                    : R.dimen.status_bar_clock_end_padding);
++            clock.setShouldApplyPadding(clockStart < 0 && clockEnd < 0);
++            clock.setPaddingRelative(clockStart >= 0 ? clockStart : start, clock.getPaddingTop(),
++                    clockEnd >= 0 ? clockEnd : end, clock.getPaddingBottom());
++        }
++        // The bar's own space at its edges would come on top of these.
++        mStatusBarContents.setPaddingRelative(
++                left && clockStart >= 0 ? 0 : mStatusBarContents.getPaddingStart(),
++                mStatusBarContents.getPaddingTop(),
++                batteryEnd >= 0 ? batteryEnd : mStatusBarContents.getPaddingEnd(),
++                mStatusBarContents.getPaddingBottom());
++        View icons = findViewById(R.id.statusIcons);
++        if (icons != null) {
++            icons.setPaddingRelative(icons.getPaddingStart(), icons.getPaddingTop(),
++                    batteryStart >= 0 ? batteryStart
++                            : r.getDimensionPixelSize(R.dimen.signal_cluster_battery_padding_new),
++                    icons.getPaddingBottom());
++        }
+     }
+ 
+     private void updateLayoutForCutout() {
+-- 
+2.43.0
+
