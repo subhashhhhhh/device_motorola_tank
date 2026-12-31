@@ -1,0 +1,1012 @@
+From 4df5824d5bb986f6ce6bf06d7ccbb79a9da382ce Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Thu, 31 Dec 2026 07:27:37 +0000
+Subject: [PATCH] StarkOS v25: Settings: New tops for Storage, Apps, About
+ phone and Connected devices
+
+---
+ res/drawable/ax_dot.xml                       |   5 +
+ res/drawable/ax_search.xml                    |   4 +
+ res/drawable/ax_tune.xml                      |   4 +
+ res/layout/storage_item.xml                   |  35 +-
+ res/values/ax_strings.xml                     |   1 +
+ res/xml/apps.xml                              |   6 +
+ res/xml/connected_devices.xml                 |  12 +
+ res/xml/my_device_info.xml                    |   6 +
+ res/xml/storage_dashboard_fragment.xml        |   6 +-
+ .../AppsPreferenceController.java             |   6 +-
+ src/com/android/settings/ax/Tops.kt           | 696 ++++++++++++++++++
+ .../AvailableMediaDeviceGroupController.java  |   4 +-
+ .../deviceinfo/StorageItemPreference.java     |  11 +
+ ...eUsageProgressBarPreferenceController.java |  15 +-
+ 14 files changed, 782 insertions(+), 29 deletions(-)
+ create mode 100644 res/drawable/ax_dot.xml
+ create mode 100644 res/drawable/ax_search.xml
+ create mode 100644 res/drawable/ax_tune.xml
+ create mode 100644 src/com/android/settings/ax/Tops.kt
+
+diff --git a/res/drawable/ax_dot.xml b/res/drawable/ax_dot.xml
+new file mode 100644
+index 00000000000..202fdb2b57e
+--- /dev/null
++++ b/res/drawable/ax_dot.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<shape xmlns:android="http://schemas.android.com/apk/res/android">
++    <solid android:color="#FFFFFFFF" />
++    <corners android:radius="5dp" />
++</shape>
+diff --git a/res/drawable/ax_search.xml b/res/drawable/ax_search.xml
+new file mode 100644
+index 00000000000..fa6018ed288
+--- /dev/null
++++ b/res/drawable/ax_search.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
++    <path android:pathData="M11,4a7,7 0,1 0,0 14a7,7 0,0 0,0 -14M16.2,16.2L20.500,20.500" android:strokeColor="#FF000000" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
++</vector>
+diff --git a/res/drawable/ax_tune.xml b/res/drawable/ax_tune.xml
+new file mode 100644
+index 00000000000..784d22201bb
+--- /dev/null
++++ b/res/drawable/ax_tune.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
++    <path android:pathData="M4,8h8M18,8h2M15,5a3,3 0,1 0,0 6a3,3 0,0 0,0 -6M4,16h2M12,16h8M9,13a3,3 0,1 0,0 6a3,3 0,0 0,0 -6" android:strokeColor="#FF000000" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
++</vector>
+diff --git a/res/layout/storage_item.xml b/res/layout/storage_item.xml
+index ec78b76e710..bf3a66c5394 100644
+--- a/res/layout/storage_item.xml
++++ b/res/layout/storage_item.xml
+@@ -29,16 +29,20 @@
+         android:layout_height="wrap_content"
+         android:gravity="center_vertical"
+         android:orientation="horizontal"
+-        android:paddingStart="?android:attr/listPreferredItemPaddingStart"
+-        android:paddingEnd="?android:attr/listPreferredItemPaddingEnd"
+         android:paddingTop="@dimen/settingslib_expressive_space_small3"
+         android:paddingBottom="@dimen/settingslib_expressive_space_small3"
+         android:clipToPadding="false">
+ 
+-        <include layout="@layout/settingslib_icon_frame"/>
++        <View
++            android:id="@+id/ax_dot"
++            android:layout_width="14dp"
++            android:layout_height="14dp"
++            android:layout_marginEnd="14dp"
++            android:background="@drawable/ax_dot"/>
+ 
+         <androidx.constraintlayout.widget.ConstraintLayout
+-            android:layout_width="match_parent"
++            android:layout_width="0dp"
++            android:layout_weight="1"
+             android:layout_height="wrap_content">
+ 
+             <TextView
+@@ -59,25 +63,18 @@
+                 android:layout_height="wrap_content"
+                 android:textAlignment="viewStart"
+                 android:textAppearance="?android:attr/textAppearanceListItemSecondary"
+-                android:textSize="16sp"
++                android:textSize="14sp"
+                 android:textColor="@color/materialColorOnSurfaceVariant"
+                 android:maxLines="10"
+                 app:layout_constraintBaseline_toBaselineOf="@android:id/title"
+                 app:layout_constraintEnd_toEndOf="parent"/>
+-
+-            <com.google.android.material.progressindicator.LinearProgressIndicator
+-                android:theme="@style/Theme.Material3.DynamicColors.DayNight"
+-                android:id="@android:id/progress"
+-                android:layout_width="match_parent"
+-                android:layout_height="@dimen/settingslib_expressive_space_extrasmall2"
+-                android:layout_marginTop="@dimen/settingslib_expressive_space_extrasmall4"
+-                android:layout_marginBottom="@dimen/settingslib_expressive_space_extrasmall2"
+-                android:max="100"
+-                android:layout_below="@android:id/title"
+-                app:layout_constraintTop_toBottomOf="@android:id/title"
+-                app:trackThickness="@dimen/settingslib_expressive_space_extrasmall2"
+-                app:indicatorTrackGapSize="@dimen/settingslib_expressive_space_extrasmall2"
+-                style="@style/SettingsLibProgressBarStyle.Linear.Expressive" />
+         </androidx.constraintlayout.widget.ConstraintLayout>
++
++        <ImageView
++            android:layout_width="18dp"
++            android:layout_height="18dp"
++            android:layout_marginStart="8dp"
++            android:importantForAccessibility="no"
++            android:src="@drawable/ax_chevron"/>
+     </LinearLayout>
+ </LinearLayout>
+diff --git a/res/values/ax_strings.xml b/res/values/ax_strings.xml
+index 2d83c2cecd3..f5108796f2b 100644
+--- a/res/values/ax_strings.xml
++++ b/res/values/ax_strings.xml
+@@ -16,4 +16,5 @@
+     <string name="ax_gestures_title">Tap, twist and pocket</string>
+     <string name="ax_gestures_summary">Double tap, camera twist, no wake-up in a pocket</string>
+     <string name="ax_windows_title">Windows and screenshots</string>
++    <string name="ax_all_apps_sum">With system apps, sorting and filters</string>
+ </resources>
+diff --git a/res/xml/apps.xml b/res/xml/apps.xml
+index 53b6476c6ad..37d1ace6036 100644
+--- a/res/xml/apps.xml
++++ b/res/xml/apps.xml
+@@ -21,6 +21,12 @@
+     android:key="apps_screen"
+     android:title="@string/apps_dashboard_title">
+ 
++    <com.android.settings.ax.AppsCard
++        android:key="ax_apps"
++        android:order="-1000"
++        settings:searchable="false" />
++
++
+     <Preference
+         android:key="all_app_infos"
+         android:title="@string/all_apps"
+diff --git a/res/xml/connected_devices.xml b/res/xml/connected_devices.xml
+index ebc69801792..f0ce827ee71 100644
+--- a/res/xml/connected_devices.xml
++++ b/res/xml/connected_devices.xml
+@@ -20,6 +20,18 @@
+     android:key="connected_devices_screen"
+     android:title="@string/connected_devices_dashboard_title">
+ 
++    <com.android.settings.ax.BluetoothTogglePreference
++        android:key="ax_bluetooth"
++        android:order="-200"
++        android:title="@string/bluetooth"
++        settings:searchable="false" />
++
++    <com.android.settings.ax.BudsCard
++        android:key="ax_buds"
++        android:order="-190"
++        settings:searchable="false" />
++
++
+     <com.android.settingslib.widget.UntitledPreferenceCategory>
+       <com.android.settings.slices.SlicePreference
+           android:key="bt_nearby_slice"
+diff --git a/res/xml/my_device_info.xml b/res/xml/my_device_info.xml
+index 2c1da0ad474..116050d108d 100644
+--- a/res/xml/my_device_info.xml
++++ b/res/xml/my_device_info.xml
+@@ -21,6 +21,12 @@
+     android:key="my_device_info_pref_screen"
+     android:title="@string/about_settings">
+ 
++    <com.android.settings.ax.AboutCard
++        android:key="ax_about"
++        android:order="-100"
++        settings:searchable="false" />
++
++
+     <PreferenceCategory
+         android:key="basic_info_category"
+         android:selectable="false"
+diff --git a/res/xml/storage_dashboard_fragment.xml b/res/xml/storage_dashboard_fragment.xml
+index b7efdbc53cc..ae7349cb214 100644
+--- a/res/xml/storage_dashboard_fragment.xml
++++ b/res/xml/storage_dashboard_fragment.xml
+@@ -25,7 +25,7 @@
+         android:order="1"
+         settings:searchable="false"
+         settings:controller="com.android.settings.deviceinfo.storage.StorageSelectionPreferenceController"/>
+-    <com.android.settingslib.widget.UsageProgressBarPreference
++    <com.android.settings.ax.StorageCardPreference
+         android:key="storage_summary"
+         android:order="2"
+         android:selectable="false"
+@@ -38,9 +38,9 @@
+         android:icon="@drawable/ic_storage"
+         android:order="3"
+         settings:controller="com.android.settings.deviceinfo.storage.AutomaticStorageManagementSwitchPreferenceController"/>
+-    <com.android.settingslib.widget.CardPreference
++    <Preference
+         android:key="free_up_space"
+-        android:order="4"
++        android:order="210"
+         android:title="@string/storage_free_up_space_title"
+         android:summary="@string/storage_free_up_space_summary"
+         android:icon="@drawable/ic_delete"
+diff --git a/src/com/android/settings/applications/AppsPreferenceController.java b/src/com/android/settings/applications/AppsPreferenceController.java
+index 02ddc1d2436..bf7c1df88d5 100644
+--- a/src/com/android/settings/applications/AppsPreferenceController.java
++++ b/src/com/android/settings/applications/AppsPreferenceController.java
+@@ -123,8 +123,10 @@ public class AppsPreferenceController extends BasePreferenceController implement
+         mRecentApps = loadRecentApps();
+         if (!mRecentApps.isEmpty()) {
+             displayRecentApps();
+-            mAllAppsInfoPref.setVisible(false);
+-            mRecentAppsCategory.setVisible(true);
++            // StarkOS: the card at the top lists the apps, this row opens the full list
++            mAllAppsInfoPref.setVisible(true);
++            mAllAppsInfoPref.setSummary(R.string.ax_all_apps_sum);
++            mRecentAppsCategory.setVisible(false);
+             mGeneralCategory.setVisible(true);
+             mSeeAllPref.setVisible(true);
+         } else {
+diff --git a/src/com/android/settings/ax/Tops.kt b/src/com/android/settings/ax/Tops.kt
+new file mode 100644
+index 00000000000..a199b56f939
+--- /dev/null
++++ b/src/com/android/settings/ax/Tops.kt
+@@ -0,0 +1,696 @@
++/*
++ * StarkOS: the cards at the top of Storage, About phone, Connected devices and Apps.
++ */
++package com.android.settings.ax
++
++import android.app.WallpaperManager
++import android.app.settings.SettingsEnums
++import android.app.usage.StorageStatsManager
++import android.app.usage.UsageStatsManager
++import android.bluetooth.BluetoothAdapter
++import android.bluetooth.BluetoothDevice
++import android.bluetooth.BluetoothManager
++import android.content.BroadcastReceiver
++import android.content.Context
++import android.content.Intent
++import android.content.IntentFilter
++import android.content.pm.ApplicationInfo
++import android.content.pm.PackageManager
++import android.graphics.Bitmap
++import android.graphics.Canvas as AndroidCanvas
++import android.net.Uri
++import android.os.Build
++import android.os.Bundle
++import android.os.UserHandle
++import android.provider.Settings
++import android.text.format.DateUtils
++import android.text.format.Formatter
++import android.util.AttributeSet
++import android.util.Log
++import android.view.View
++import androidx.compose.foundation.Canvas
++import androidx.compose.foundation.Image
++import androidx.compose.foundation.background
++import androidx.compose.foundation.border
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.interaction.MutableInteractionSource
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.ColumnScope
++import androidx.compose.foundation.layout.IntrinsicSize
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.heightIn
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.layout.width
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.foundation.text.BasicTextField
++import androidx.compose.material3.Icon
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.DisposableEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.mutableLongStateOf
++import androidx.compose.runtime.mutableStateMapOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.produceState
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.ImageBitmap
++import androidx.compose.ui.graphics.SolidColor
++import androidx.compose.ui.graphics.asImageBitmap
++import androidx.compose.ui.layout.ContentScale
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.res.painterResource
++import androidx.compose.ui.semantics.Role
++import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.selected
++import androidx.compose.ui.semantics.semantics
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.text.style.TextOverflow
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import androidx.core.graphics.drawable.toBitmap
++import androidx.preference.PreferenceViewHolder
++import androidx.preference.SwitchPreferenceCompat
++import com.android.settings.R
++import com.android.settings.bluetooth.BluetoothDeviceDetailsFragment
++import com.android.settings.bluetooth.Utils as BtUtils
++import com.android.settings.core.SubSettingLauncher
++import com.android.settings.spa.preference.ComposeGroupSectionPreference
++import com.android.settingslib.bluetooth.BluetoothCallback
++import com.android.settingslib.bluetooth.BluetoothUtils
++import com.android.settingslib.bluetooth.CachedBluetoothDevice
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.withContext
++
++private const val TAG = "AxTops"
++
++// ---- small pieces
++
++@Composable
++private fun Card(modifier: Modifier = Modifier, color: Color? = null, content: @Composable ColumnScope.() -> Unit) =
++    Column(
++        modifier
++            .fillMaxWidth()
++            .clip(RoundedCornerShape(22.dp))
++            .background(color ?: MaterialTheme.colorScheme.surfaceBright),
++        content = content,
++    )
++
++@Composable
++private fun Strong(text: String, modifier: Modifier = Modifier, size: Int = 16) =
++    Text(
++        text,
++        modifier,
++        fontSize = size.sp,
++        lineHeight = (size + 5).sp,
++        fontWeight = if (size > 16) FontWeight.Bold else FontWeight.SemiBold,
++        color = MaterialTheme.colorScheme.onSurface,
++    )
++
++@Composable
++private fun Small(text: String, modifier: Modifier = Modifier) =
++    Text(text, modifier, fontSize = 14.sp, lineHeight = 19.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
++
++@Composable
++private fun Line() =
++    Box(
++        Modifier.padding(horizontal = 16.dp)
++            .fillMaxWidth()
++            .height(1.dp)
++            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
++    )
++
++@Composable
++private fun Chevron() =
++    Icon(
++        painterResource(R.drawable.ax_chevron),
++        null,
++        Modifier.padding(start = 8.dp).size(18.dp),
++        tint = MaterialTheme.colorScheme.onSurfaceVariant,
++    )
++
++@Composable
++private fun ValueRow(name: String, value: String, onClick: (() -> Unit)?) =
++    Row(
++        Modifier.fillMaxWidth()
++            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
++            .heightIn(min = 60.dp)
++            .padding(horizontal = 16.dp, vertical = 10.dp),
++        verticalAlignment = Alignment.CenterVertically,
++    ) {
++        Strong(name, Modifier.weight(1f))
++        Small(value)
++        if (onClick != null) Chevron()
++    }
++
++private fun Context.open(intent: Intent) {
++    runCatching { startActivity(intent) }.onFailure { Log.w(TAG, "open $intent", it) }
++}
++
++// ---- Storage
++
++/** What is free, and a bar with one colour for each kind of file. The rows below carry the same colours. */
++class StorageCardPreference @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) :
++    ComposeGroupSectionPreference(context, attrs) {
++    private var used by mutableLongStateOf(0L)
++    private var total by mutableLongStateOf(0L)
++    private val parts = mutableStateMapOf<String, Long>()
++
++    init {
++        setContent { Body() }
++    }
++
++    fun set(used: Long, total: Long) {
++        this.used = used
++        this.total = total
++    }
++
++    fun part(key: String, size: Long) {
++        parts[key] = size
++    }
++
++    @Composable
++    private fun Body() {
++        val context = LocalContext.current
++        val rest = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
++        Card(Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp)) {
++            Column(Modifier.padding(horizontal = 16.dp, vertical = 18.dp)) {
++                Row(verticalAlignment = Alignment.Bottom) {
++                    Text(
++                        if (total > 0) Formatter.formatShortFileSize(context, total - used) else " ",
++                        Modifier.weight(1f),
++                        fontSize = 42.sp,
++                        lineHeight = 48.sp,
++                        fontWeight = FontWeight.Bold,
++                        letterSpacing = (-1).sp,
++                        color = MaterialTheme.colorScheme.onSurface,
++                    )
++                    Small(
++                        if (total > 0) "free of ${Formatter.formatShortFileSize(context, total)}" else "",
++                        Modifier.padding(bottom = 7.dp),
++                    )
++                }
++                Canvas(Modifier.padding(top = 14.dp).fillMaxWidth().height(14.dp).clip(RoundedCornerShape(7.dp))) {
++                    drawRect(rest)
++                    if (total <= 0) return@Canvas
++                    var x = 0f
++                    ORDER.forEach { key ->
++                        val w = size.width * (parts[key] ?: 0L) / total
++                        // Too thin to see is left out, the rows still list it
++                        if (w >= 2.dp.toPx()) {
++                            drawRect(Color(color(key)), Offset(x, 0f), Size(w - 2.dp.toPx(), size.height))
++                            x += w
++                        }
++                    }
++                }
++            }
++        }
++    }
++
++    companion object {
++        private val ORDER =
++            listOf(
++                "pref_apps", "pref_system", "pref_videos", "pref_other", "pref_trash", "pref_images",
++                "pref_games", "pref_documents", "pref_audio", "temporary_files",
++            )
++
++        /** One fixed colour for each kind, so that a colour never changes its meaning. */
++        @JvmStatic
++        fun color(key: String?): Int =
++            when (key) {
++                "pref_apps" -> 0xFF2F6FDE
++                "pref_system" -> 0xFF87939A
++                "pref_videos" -> 0xFFC2621A
++                "pref_other" -> 0xFF22875A
++                "pref_trash" -> 0xFF7652C9
++                "pref_images" -> 0xFFD0578F
++                else -> 0xFF5C686E
++            }.toInt()
++    }
++}
++
++// ---- About phone
++
++class AboutCard @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) :
++    ComposeGroupSectionPreference(context, attrs) {
++    init {
++        setContent { About() }
++    }
++}
++
++/** "v25" out of stark/tank/tank:17/CP2A.260605.016/v25:user/release-keys. */
++private fun version(): String = Build.FINGERPRINT.split('/').getOrNull(4)?.substringBefore(':').orEmpty()
++
++private fun wallpaper(context: Context): ImageBitmap? =
++    runCatching {
++            val manager = WallpaperManager.getInstance(context)
++            val picture =
++                manager.getDrawable(WallpaperManager.FLAG_LOCK) ?: manager.getDrawable(WallpaperManager.FLAG_SYSTEM)
++            picture?.let {
++                val h = 480
++                val w = (h.toLong() * it.intrinsicWidth / it.intrinsicHeight).toInt().coerceIn(1, 2 * h)
++                val small = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
++                it.setBounds(0, 0, w, h)
++                it.draw(AndroidCanvas(small))
++                small.asImageBitmap()
++            }
++        }
++        .onFailure { Log.w(TAG, "wallpaper", it) }
++        .getOrNull()
++
++@Composable
++private fun About() {
++    val context = LocalContext.current
++    val picture by produceState<ImageBitmap?>(null) { value = withContext(Dispatchers.IO) { wallpaper(context) } }
++    val total by
++        produceState("") {
++            value =
++                withContext(Dispatchers.IO) {
++                    runCatching {
++                            val stats = context.getSystemService(StorageStatsManager::class.java)!!
++                            Formatter.formatShortFileSize(context, stats.getTotalBytes(android.os.storage.StorageManager.UUID_DEFAULT))
++                        }
++                        .getOrDefault("")
++                }
++        }
++    Column(
++        Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp),
++        verticalArrangement = Arrangement.spacedBy(10.dp),
++    ) {
++        Card {
++            Row(Modifier.padding(horizontal = 18.dp, vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
++                Box(
++                    Modifier.size(74.dp, 156.dp)
++                        .clip(RoundedCornerShape(16.dp))
++                        .background(Color(0xFF0B0F11))
++                        .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f), RoundedCornerShape(16.dp))
++                        .padding(4.dp)
++                        .clip(RoundedCornerShape(12.dp))
++                ) {
++                    picture?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
++                }
++                Column(Modifier.padding(start = 18.dp)) {
++                    Strong(Build.MODEL, size = 23)
++                    Small("StarkOS ${version()}, Android ${Build.VERSION.RELEASE}", Modifier.padding(top = 2.dp))
++                    Box(
++                        Modifier.padding(top = 14.dp)
++                            .clip(RoundedCornerShape(16.dp))
++                            .background(MaterialTheme.colorScheme.primary)
++                            .clickable(role = Role.Button) { context.open(Intent(Settings.ACTION_SYSTEM_UPDATE_SETTINGS)) }
++                            .heightIn(min = 48.dp)
++                            .padding(horizontal = 18.dp),
++                        contentAlignment = Alignment.Center,
++                    ) {
++                        Text(
++                            "Check for updates",
++                            fontSize = 15.sp,
++                            fontWeight = FontWeight.Bold,
++                            color = MaterialTheme.colorScheme.onPrimary,
++                        )
++                    }
++                }
++            }
++        }
++        Card {
++            ValueRow("Processor", "Snapdragon 7 Gen 1 AE", null)
++            Line()
++            ValueRow("Storage", total) { context.open(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)) }
++            Line()
++            ValueRow("Battery", "") { context.open(Intent(Intent.ACTION_POWER_USAGE_SUMMARY)) }
++        }
++    }
++}
++
++// ---- Connected devices
++
++/** Bluetooth on or off, at the top where it is looked for first. */
++class BluetoothTogglePreference @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) :
++    SwitchPreferenceCompat(context, attrs) {
++    private val adapter: BluetoothAdapter? = context.getSystemService(BluetoothManager::class.java)?.adapter
++    private val receiver =
++        object : BroadcastReceiver() {
++            override fun onReceive(context: Context, intent: Intent) = sync()
++        }
++
++    init {
++        isPersistent = false
++        setOnPreferenceChangeListener { _, on ->
++            // The switch moves when Bluetooth itself says so
++            if (on as Boolean) adapter?.enable() else adapter?.disable()
++            false
++        }
++    }
++
++    private fun sync() {
++        val state = adapter?.state ?: BluetoothAdapter.STATE_OFF
++        isChecked = state == BluetoothAdapter.STATE_ON || state == BluetoothAdapter.STATE_TURNING_ON
++        isEnabled = state == BluetoothAdapter.STATE_ON || state == BluetoothAdapter.STATE_OFF
++    }
++
++    override fun onAttached() {
++        super.onAttached()
++        context.registerReceiver(receiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
++        sync()
++    }
++
++    override fun onDetached() {
++        runCatching { context.unregisterReceiver(receiver) }
++        super.onDetached()
++    }
++}
++
++private class Buds(val name: String, val state: String, val levels: List<Pair<String, Int>>, val address: String)
++
++private fun buds(context: Context): List<Buds> {
++    val manager = BtUtils.getLocalBtManager(context) ?: return emptyList()
++    return manager.cachedDeviceManager.cachedDevicesCopy
++        .filter { it.isConnected && (it.isConnectedA2dpDevice || it.isConnectedHfpDevice || it.isConnectedLeAudioDevice) }
++        .map { Buds(it.name.orEmpty(), it.connectionSummary?.toString() ?: "Connected", levels(it), it.address) }
++}
++
++private fun levels(device: CachedBluetoothDevice): List<Pair<String, Int>> {
++    fun read(key: Int) = BluetoothUtils.getIntMetaData(device.device, key)
++    val each =
++        listOf(
++                "Left" to read(BluetoothDevice.METADATA_UNTETHERED_LEFT_BATTERY),
++                "Right" to read(BluetoothDevice.METADATA_UNTETHERED_RIGHT_BATTERY),
++                "Case" to read(BluetoothDevice.METADATA_UNTETHERED_CASE_BATTERY),
++            )
++            .filter { it.second in 0..100 }
++    if (each.isNotEmpty()) return each
++    return if (device.batteryLevel in 0..100) listOf("Battery" to device.batteryLevel) else emptyList()
++}
++
++class BudsCard @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) :
++    ComposeGroupSectionPreference(context, attrs) {
++    init {
++        setContent { Body() }
++    }
++
++    @Composable
++    private fun Body() {
++        val context = LocalContext.current
++        var tick by remember { mutableIntStateOf(0) }
++        val list by produceState(emptyList<Buds>(), tick) { value = withContext(Dispatchers.IO) { buds(context) } }
++        DisposableEffect(Unit) {
++            val events = BtUtils.getLocalBtManager(context)?.eventManager
++            val callback =
++                object : BluetoothCallback {
++                    override fun onProfileConnectionStateChanged(d: CachedBluetoothDevice, state: Int, profile: Int) {
++                        tick++
++                    }
++
++                    override fun onActiveDeviceChanged(d: CachedBluetoothDevice?, profile: Int) {
++                        tick++
++                    }
++
++                    override fun onBluetoothStateChanged(state: Int) {
++                        tick++
++                    }
++                }
++            val battery =
++                object : BroadcastReceiver() {
++                    override fun onReceive(context: Context, intent: Intent) {
++                        tick++
++                    }
++                }
++            events?.registerCallback(callback)
++            context.registerReceiver(battery, IntentFilter(BluetoothDevice.ACTION_BATTERY_LEVEL_CHANGED))
++            onDispose {
++                events?.unregisterCallback(callback)
++                context.unregisterReceiver(battery)
++            }
++        }
++        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
++            list.forEach { One(it) }
++        }
++    }
++
++    @Composable
++    private fun One(buds: Buds) {
++        val context = LocalContext.current
++        val ink = MaterialTheme.colorScheme.onPrimaryContainer
++        Card(Modifier.padding(bottom = 4.dp), MaterialTheme.colorScheme.primaryContainer) {
++            Row(
++                Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp),
++                verticalAlignment = Alignment.CenterVertically,
++            ) {
++                Icon(painterResource(com.android.settingslib.R.drawable.ic_bt_untethered_earbuds), null, Modifier.size(28.dp), tint = ink)
++                Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
++                    Text(buds.name, fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, color = ink)
++                    Text(buds.state, fontSize = 13.sp, lineHeight = 18.sp, color = ink)
++                }
++                Box(
++                    Modifier.size(48.dp)
++                        .clip(RoundedCornerShape(16.dp))
++                        .background(MaterialTheme.colorScheme.surfaceBright)
++                        .clickable(role = Role.Button) {
++                            SubSettingLauncher(context)
++                                .setDestination(BluetoothDeviceDetailsFragment::class.java.name)
++                                .setArguments(
++                                    Bundle().apply {
++                                        putString("device_address", buds.address)
++                                    }
++                                )
++                                .setTitleRes(R.string.device_details_title)
++                                .setSourceMetricsCategory(SettingsEnums.SETTINGS_CONNECTED_DEVICE_CATEGORY)
++                                .launch()
++                        }
++                        .semantics { contentDescription = "Options for ${buds.name}" },
++                    contentAlignment = Alignment.Center,
++                ) {
++                    Icon(
++                        painterResource(R.drawable.ax_tune),
++                        null,
++                        Modifier.size(23.dp),
++                        tint = MaterialTheme.colorScheme.onSurface,
++                    )
++                }
++            }
++            Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp)) {
++                buds.levels.forEach { (name, level) ->
++                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
++                        Text("$level%", fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, color = ink)
++                        Text(name, fontSize = 13.sp, lineHeight = 18.sp, color = ink)
++                    }
++                }
++            }
++        }
++    }
++}
++
++// ---- Apps
++
++private class App(val name: String, val info: ApplicationInfo, val used: Long)
++
++private const val SHOWN = 8
++
++private fun apps(context: Context): List<App> {
++    val pm = context.packageManager
++    val now = System.currentTimeMillis()
++    val used =
++        runCatching {
++                context.getSystemService(UsageStatsManager::class.java)!!
++                    .queryAndAggregateUsageStats(now - 30 * DateUtils.DAY_IN_MILLIS, now)
++            }
++            .getOrDefault(emptyMap())
++    val start =
++        pm.queryIntentActivities(
++                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
++                PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DISABLED_COMPONENTS.toLong()),
++            )
++            .map { it.activityInfo.packageName }
++            .toSet()
++    return pm.getInstalledApplications(
++            PackageManager.ApplicationInfoFlags.of(PackageManager.MATCH_DISABLED_COMPONENTS.toLong())
++        )
++        .filter { it.flags and ApplicationInfo.FLAG_SYSTEM == 0 || it.packageName in start }
++        .map { App(it.loadLabel(pm).toString(), it, used[it.packageName]?.lastTimeUsed ?: 0L) }
++        .sortedBy { it.name.lowercase() }
++}
++
++class AppsCard @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) :
++    ComposeGroupSectionPreference(context, attrs) {
++    init {
++        setContent { Apps() }
++    }
++}
++
++@Composable
++private fun Apps() {
++    val context = LocalContext.current
++    var tab by remember { mutableIntStateOf(0) }
++    var find by remember { mutableStateOf("") }
++    var open by remember { mutableStateOf(false) }
++    var visit by remember { mutableIntStateOf(0) }
++    val sizes = remember { mutableStateMapOf<String, Long>() }
++    // An app may be gone or switched off when the user comes back from its page
++    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
++    DisposableEffect(owner) {
++        val watch =
++            androidx.lifecycle.LifecycleEventObserver { _, e ->
++                if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) visit++
++            }
++        owner.lifecycle.addObserver(watch)
++        onDispose { owner.lifecycle.removeObserver(watch) }
++    }
++    val all by
++        produceState<List<App>?>(null, visit) {
++            val list = withContext(Dispatchers.IO) { apps(context) }
++            value = list
++            withContext(Dispatchers.IO) {
++                val stats = context.getSystemService(StorageStatsManager::class.java)!!
++                val found = HashMap<String, Long>()
++                list.forEach { app ->
++                    runCatching {
++                        val s = stats.queryStatsForPackage(app.info.storageUuid, app.info.packageName, UserHandle.of(UserHandle.myUserId()))
++                        found[app.info.packageName] = s.appBytes + s.dataBytes
++                    }
++                }
++                withContext(Dispatchers.Main) { sizes.putAll(found) }
++            }
++        }
++    val list =
++        all.orEmpty()
++            .filter { find.isBlank() || it.name.contains(find.trim(), true) || it.info.packageName.contains(find.trim(), true) }
++            .let { l ->
++                when (tab) {
++                    1 -> l.filter { it.used > 0 }.sortedByDescending { it.used }
++                    2 -> l.sortedByDescending { sizes[it.info.packageName] ?: 0L }
++                    3 -> l.filter { !it.info.enabled }
++                    else -> l
++                }
++            }
++    Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp)) {
++        val style = TextStyle(fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
++        BasicTextField(
++            find,
++            { find = it },
++            Modifier.fillMaxWidth(),
++            singleLine = true,
++            textStyle = style,
++            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
++            decorationBox = { field ->
++                Row(
++                    Modifier.clip(RoundedCornerShape(20.dp))
++                        .background(MaterialTheme.colorScheme.surfaceBright)
++                        .height(54.dp)
++                        .padding(horizontal = 16.dp),
++                    verticalAlignment = Alignment.CenterVertically,
++                ) {
++                    Icon(painterResource(R.drawable.ax_search), null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
++                    Box(Modifier.weight(1f).padding(start = 12.dp)) {
++                        if (find.isEmpty()) Text("Search apps", style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
++                        field()
++                    }
++                }
++            },
++        )
++        Row(Modifier.padding(horizontal = 4.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
++            listOf("All", "Used lately", "Largest", "Disabled").forEachIndexed { i, name ->
++                val on = i == tab
++                Column(
++                    Modifier.width(IntrinsicSize.Max)
++                        .height(46.dp)
++                        .clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) {
++                            tab = i
++                            open = false
++                        }
++                        .semantics { selected = on }
++                ) {
++                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
++                        Text(
++                            name,
++                            fontSize = 16.sp,
++                            maxLines = 1,
++                            fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
++                            color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
++                        )
++                    }
++                    Box(
++                        Modifier.fillMaxWidth()
++                            .height(3.dp)
++                            .background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent, RoundedCornerShape(2.dp))
++                    )
++                }
++            }
++        }
++        Card {
++            if (list.isEmpty())
++                Small(
++                    if (all == null) "Reading the apps" else if (tab == 3 && find.isBlank()) "No app is disabled" else "Nothing found",
++                    Modifier.padding(horizontal = 16.dp, vertical = 20.dp),
++                )
++            val shown = if (open) list else list.take(SHOWN)
++            shown.forEachIndexed { i, app ->
++                if (i > 0) Line()
++                androidx.compose.runtime.key(app.info.packageName) {
++                    val size = sizes[app.info.packageName]?.let { Formatter.formatShortFileSize(context, it) }.orEmpty()
++                    AppRow(
++                        app,
++                        if (tab == 1)
++                            DateUtils.getRelativeTimeSpanString(app.used, System.currentTimeMillis(), 0L, DateUtils.FORMAT_ABBREV_RELATIVE)
++                                .toString()
++                        else size,
++                    )
++                }
++            }
++            if (list.size > shown.size) {
++                Line()
++                ValueRow("Show all ${list.size}", "") { open = true }
++            }
++        }
++    }
++}
++
++@Composable
++private fun AppRow(app: App, note: String) {
++    val context = LocalContext.current
++    val icon by
++        produceState<ImageBitmap?>(null, app.info.packageName) {
++            value =
++                withContext(Dispatchers.IO) {
++                    runCatching { app.info.loadIcon(context.packageManager).toBitmap(126, 126).asImageBitmap() }.getOrNull()
++                }
++        }
++    Row(
++        Modifier.fillMaxWidth()
++            .clickable(role = Role.Button) {
++                context.open(
++                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", app.info.packageName, null))
++                )
++            }
++            .heightIn(min = 64.dp)
++            .padding(horizontal = 16.dp, vertical = 10.dp),
++        verticalAlignment = Alignment.CenterVertically,
++    ) {
++        Box(Modifier.size(42.dp)) { icon?.let { Image(it, null, Modifier.fillMaxSize()) } }
++        Text(
++            app.name,
++            Modifier.weight(1f).padding(horizontal = 14.dp),
++            fontSize = 16.sp,
++            fontWeight = FontWeight.SemiBold,
++            maxLines = 1,
++            overflow = TextOverflow.Ellipsis,
++            color = MaterialTheme.colorScheme.onSurface,
++        )
++        Small(note)
++        Chevron()
++    }
++}
+diff --git a/src/com/android/settings/connecteddevice/AvailableMediaDeviceGroupController.java b/src/com/android/settings/connecteddevice/AvailableMediaDeviceGroupController.java
+index 2a562eb9e17..d00c5490940 100644
+--- a/src/com/android/settings/connecteddevice/AvailableMediaDeviceGroupController.java
++++ b/src/com/android/settings/connecteddevice/AvailableMediaDeviceGroupController.java
+@@ -274,7 +274,9 @@ public class AvailableMediaDeviceGroupController extends BasePreferenceControlle
+     public void onDeviceAdded(Preference preference) {
+         if (mPreferenceGroup != null) {
+             if (mPreferenceGroup.getPreferenceCount() == 0) {
+-                mPreferenceGroup.setVisible(true);
++                // StarkOS: the card at the top of Connected devices already shows them
++                mPreferenceGroup.setVisible(mPreferenceGroup.getPreferenceManager() == null
++                        || mPreferenceGroup.getPreferenceManager().findPreference("ax_buds") == null);
+             }
+             mPreferenceGroup.addPreference(preference);
+         }
+diff --git a/src/com/android/settings/deviceinfo/StorageItemPreference.java b/src/com/android/settings/deviceinfo/StorageItemPreference.java
+index 62c0a6a8be6..27d057d86ba 100644
+--- a/src/com/android/settings/deviceinfo/StorageItemPreference.java
++++ b/src/com/android/settings/deviceinfo/StorageItemPreference.java
+@@ -95,6 +95,12 @@ public class StorageItemPreference extends Preference {
+ 
+     private void updateProgressBarAndSizeInfo(long size, long total) {
+         setSummary(StorageUtils.getStorageSizeLabel(getContext(), size));
++        // StarkOS: the bar at the top of the page shows the same sizes
++        if (getKey() != null && getPreferenceManager() != null
++                && getPreferenceManager().findPreference("storage_summary")
++                        instanceof com.android.settings.ax.StorageCardPreference card) {
++            card.part(getKey(), size);
++        }
+         mProgressPercent = total == 0 ? 0 : (int) (size * PROGRESS_MAX / total);
+         updateProgressBar();
+     }
+@@ -104,5 +110,10 @@ public class StorageItemPreference extends Preference {
+         mProgressBar = (ProgressBar) view.findViewById(android.R.id.progress);
+         updateProgressBar();
+         super.onBindViewHolder(view);
++        final android.view.View dot = view.findViewById(R.id.ax_dot);
++        if (dot != null) {
++            dot.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
++                    com.android.settings.ax.StorageCardPreference.color(getKey())));
++        }
+     }
+ }
+diff --git a/src/com/android/settings/deviceinfo/storage/StorageUsageProgressBarPreferenceController.java b/src/com/android/settings/deviceinfo/storage/StorageUsageProgressBarPreferenceController.java
+index be2a64abf58..1509b71bd8b 100644
+--- a/src/com/android/settings/deviceinfo/storage/StorageUsageProgressBarPreferenceController.java
++++ b/src/com/android/settings/deviceinfo/storage/StorageUsageProgressBarPreferenceController.java
+@@ -45,7 +45,7 @@ public class StorageUsageProgressBarPreferenceController extends BasePreferenceC
+     long mUsedBytes;
+     @VisibleForTesting
+     long mTotalBytes;
+-    private UsageProgressBarPreference mUsageProgressBarPreference;
++    private Preference mUsageProgressBarPreference;
+     private StorageEntry mStorageEntry;
+     boolean mIsUpdateStateFromSelectedStorageEntry;
+     private StorageCacheHelper mStorageCacheHelper;
+@@ -124,10 +124,17 @@ public class StorageUsageProgressBarPreferenceController extends BasePreferenceC
+             return;
+         }
+         mIsUpdateStateFromSelectedStorageEntry = false;
+-        mUsageProgressBarPreference.setUsageSummary(StorageUtils.getStorageSummary(
++        if (mUsageProgressBarPreference instanceof com.android.settings.ax.StorageCardPreference card) {
++            card.set(mUsedBytes, mTotalBytes);
++            return;
++        }
++        if (!(mUsageProgressBarPreference instanceof UsageProgressBarPreference bar)) {
++            return;
++        }
++        bar.setUsageSummary(StorageUtils.getStorageSummary(
+                 mContext, R.string.storage_usage_summary, mUsedBytes));
+-        mUsageProgressBarPreference.setTotalSummary(StorageUtils.getStorageSummary(
++        bar.setTotalSummary(StorageUtils.getStorageSummary(
+                 mContext, R.string.storage_total_summary, mTotalBytes));
+-        mUsageProgressBarPreference.setPercent(mUsedBytes, mTotalBytes);
++        bar.setPercent(mUsedBytes, mTotalBytes);
+     }
+ }
+-- 
+2.43.0
+
