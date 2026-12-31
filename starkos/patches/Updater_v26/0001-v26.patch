@@ -1,4 +1,4 @@
-From 15f620fb15fa4649d4692db6020b0bbf17f32ece Mon Sep 17 00:00:00 2001
+From 67e88e942ac82a1f43c94c79d84f8494079e95a9 Mon Sep 17 00:00:00 2001
 From: StarkOS <build@starkos>
 Date: Thu, 31 Dec 2026 17:58:08 +0000
 Subject: [PATCH] StarkOS v26: Updater: new look, history, options
@@ -10,11 +10,11 @@ Subject: [PATCH] StarkOS v26: Updater: new look, history, options
  ...sActivity.java => OldUpdatesActivity.java} |   6 +-
  .../com/voltage/updater/UpdateImporter.kt     |   5 +-
  .../java/com/voltage/updater/UpdateView.kt    |   2 +-
- .../java/com/voltage/updater/UpdaterPages.kt  | 472 ++++++++++++++++++
+ .../java/com/voltage/updater/UpdaterPages.kt  | 496 ++++++++++++++++++
  .../com/voltage/updater/UpdaterReceiver.java  |   1 +
- .../com/voltage/updater/UpdatesActivity.kt    | 367 ++++++++++++++
+ .../com/voltage/updater/UpdatesActivity.kt    | 367 +++++++++++++
  .../com/voltage/updater/ui/PreferenceSheet.kt |   8 +-
- 10 files changed, 966 insertions(+), 11 deletions(-)
+ 10 files changed, 990 insertions(+), 11 deletions(-)
  create mode 100644 app/src/main/java/com/voltage/updater/History.kt
  rename app/src/main/java/com/voltage/updater/{UpdatesActivity.java => OldUpdatesActivity.java} (98%)
  create mode 100644 app/src/main/java/com/voltage/updater/UpdaterPages.kt
@@ -244,10 +244,10 @@ index b93c5b5..82d73b7 100644
          mActivity!!.theme.resolveAttribute(android.R.attr.disabledAlpha, tv, true)
 diff --git a/app/src/main/java/com/voltage/updater/UpdaterPages.kt b/app/src/main/java/com/voltage/updater/UpdaterPages.kt
 new file mode 100644
-index 0000000..d7cb7bd
+index 0000000..e00194b
 --- /dev/null
 +++ b/app/src/main/java/com/voltage/updater/UpdaterPages.kt
-@@ -0,0 +1,472 @@
+@@ -0,0 +1,496 @@
 +/* StarkOS v26: the pages of the Updater, after the mockups. */
 +package com.voltage.updater
 +
@@ -449,7 +449,7 @@ index 0000000..d7cb7bd
 +private fun More(open: (String) -> Unit, app: UpdatesActivity) {
 +    val last = remember { History.all(app).firstOrNull() }
 +    Category {
-+        Item("History", "All versions and what changed" + (last?.let { ". ${it.name}, ${day(it.time)}" } ?: "")) { open("History") }
++        Item("History", "All versions and what changed", value = last?.let { "${it.name}, ${day(it.time)}" }.orEmpty()) { open("History") }
 +        Item("Install from a file", "An update you saved before") { app.openFile() }
 +    }
 +    Category { Item("Options", "Automatic check, recovery") { open("Options") } }
@@ -478,7 +478,7 @@ index 0000000..d7cb7bd
 +    val saved = u != null && stage == Stage.READY
 +    Category(title = "Update file") {
 +        Item("Save the update as a file", if (saved) "For later or for a computer" else "Only after a download", saved) { u?.let(app::saveFile) }
-+        Item("Copy the download link", if (u?.availableOnline == true) "" else "Only while there is an update", u?.availableOnline == true) { u?.let(app::copyLink) }
++        Item("Copy the download link", if (u?.availableOnline == true) "" else "Only while there is an update", u?.availableOnline == true, end = End.NOTHING) { u?.let(app::copyLink) }
 +    }
 +}
 +
@@ -495,7 +495,7 @@ index 0000000..d7cb7bd
 +    val now = remember(tick) { Utils.getUpdateCheckSetting(app).coerceIn(0, 3) }
 +    var open by remember { mutableStateOf(false) }
 +    Box(Modifier.fillMaxWidth()) {
-+        Item("Look for updates", names[now]) { open = true }
++        Item("Look for updates", "", value = names[now], end = End.LIST) { open = true }
 +        Box(Modifier.align(Alignment.BottomEnd).padding(end = 24.dp)) {
 +            DropdownMenu(open, { open = false }, shape = RoundedCornerShape(20.dp)) {
 +                names.forEachIndexed { i, name ->
@@ -612,14 +612,38 @@ index 0000000..d7cb7bd
 +@Composable
 +private fun Note(text: String) = Text(text, Modifier.padding(horizontal = 22.dp, vertical = 10.dp), fontSize = 13.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 +
++private enum class End { PAGE, LIST, NOTHING }
++
++/** A row with its value and an arrow at the end, as in Settings. */
 +@Composable
-+private fun Item(name: String, about: String, usable: Boolean = true, click: () -> Unit) =
-+    Preference(object : PreferenceModel {
-+        override val title = name
-+        override val summary = { about }
-+        override val enabled = { usable }
-+        override val onClick = click
-+    })
++private fun Item(name: String, about: String, usable: Boolean = true, value: String = "", end: End = End.PAGE, click: () -> Unit) =
++    Box(Modifier.fillMaxWidth()) {
++        Preference(object : PreferenceModel {
++            override val title = name
++            override val summary = { about }
++            override val enabled = { usable }
++            override val onClick = click
++        })
++        val c = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (usable) 1f else .38f)
++        Row(Modifier.align(Alignment.CenterEnd).padding(end = 34.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
++            if (value.isNotEmpty()) Text(value, fontSize = 15.sp, color = c)
++            if (end != End.NOTHING) Canvas(Modifier.size(if (end == End.PAGE) 8.dp else 10.dp, 15.dp)) {
++                val w = 1.8.dp.toPx()
++                val h = size.height
++                val x = size.width
++                fun line(ax: Float, ay: Float, bx: Float, by: Float) = drawLine(c, Offset(ax, ay), Offset(bx, by), w, StrokeCap.Round)
++                if (end == End.PAGE) {
++                    line(w, w, x - w, h / 2)
++                    line(x - w, h / 2, w, h - w)
++                } else {
++                    line(w, h * .32f, x / 2, w)
++                    line(x / 2, w, x - w, h * .32f)
++                    line(w, h * .68f, x / 2, h - w)
++                    line(x / 2, h - w, x - w, h * .68f)
++                }
++            }
++        }
++    }
 +
 +@Composable
 +private fun Toggle(name: String, about: String, on: Boolean, usable: Boolean = true, change: (Boolean) -> Unit) =

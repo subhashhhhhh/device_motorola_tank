@@ -1,4 +1,4 @@
-From 4609c17f78ce6c404a60d9cb36eaa6df0504b911 Mon Sep 17 00:00:00 2001
+From ee878effa32a3ced95f6d7d6203c56a1829ff13d Mon Sep 17 00:00:00 2001
 From: StarkOS <build@starkos>
 Date: Thu, 31 Dec 2026 17:58:08 +0000
 Subject: [PATCH] StarkOS v26: Settings: the new Settings
@@ -38,7 +38,7 @@ Subject: [PATCH] StarkOS v26: Settings: the new Settings
  res/xml/ax_buttons.xml                        |  96 +++
  res/xml/ax_display_more.xml                   | 124 ++++
  res/xml/ax_navigation.xml                     | 184 ++++++
- res/xml/ax_nirvana.xml                        |  68 ++
+ res/xml/ax_nirvana.xml                        |  73 +++
  res/xml/ax_pixels.xml                         |  54 ++
  res/xml/ax_security.xml                       | 189 ++++++
  res/xml/ax_system_sounds.xml                  |  89 +++
@@ -99,7 +99,7 @@ Subject: [PATCH] StarkOS v26: Settings: the new Settings
  src/com/android/settings/ax/NavPick.kt        |  95 +++
  .../settings/ax/NavigationFragment.java       |  47 ++
  src/com/android/settings/ax/NotifTop.kt       | 216 +++++++
- src/com/android/settings/ax/PowerRows.kt      | 215 +++++++
+ src/com/android/settings/ax/PowerRows.kt      | 284 ++++++++
  src/com/android/settings/ax/SafetyRows.kt     |  73 +++
  src/com/android/settings/ax/Scenes.kt         | 608 +++++++++++++++++-
  .../android/settings/ax/SecurityFragment.java |  48 ++
@@ -155,14 +155,14 @@ Subject: [PATCH] StarkOS v26: Settings: the new Settings
  .../spa/preference/ComposePreference.kt       |   3 +-
  .../system/SystemDashboardFragment.java       |   7 +
  .../settings/vpn2/AppManagementFragment.java  |   4 +
- .../HighlightablePreferenceGroupAdapter.java  | 121 +++-
+ .../HighlightablePreferenceGroupAdapter.java  | 127 +++-
  src/com/android/settings/wifi/WifiCategory.kt |   3 +-
  .../settings/wifi/WifiDataUsagePreference.kt  |   4 +-
  .../settings/wifi/WifiSwitchPreference.kt     |   2 +-
  .../calling/WifiCallingSettingsForSub.java    |   4 +-
  .../details/WifiNetworkDetailsFragment.java   |  11 +-
  .../WifiDetailPreferenceController2.java      |  85 +++
- 158 files changed, 7550 insertions(+), 2115 deletions(-)
+ 158 files changed, 7630 insertions(+), 2115 deletions(-)
  create mode 100644 res/color-v36/settingslib_text_color_secondary.xml
  create mode 100644 res/color/ax_dropdown_text.xml
  create mode 100644 res/drawable/ax_clock.xml
@@ -2329,10 +2329,10 @@ index 00000000000..18ec7586a0e
 +</PreferenceScreen>
 diff --git a/res/xml/ax_nirvana.xml b/res/xml/ax_nirvana.xml
 new file mode 100644
-index 00000000000..6a0b9081748
+index 00000000000..f69b478883a
 --- /dev/null
 +++ b/res/xml/ax_nirvana.xml
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,73 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!-- StarkOS v26 -->
 +<PreferenceScreen
@@ -2340,6 +2340,11 @@ index 00000000000..6a0b9081748
 +    xmlns:settings="http://schemas.android.com/apk/res-auto"
 +    android:key="ax_nirvana_screen"
 +    android:title="Nirvana Mode">
++
++    <com.android.settings.ax.NirvanaCard
++        android:key="ax_nv_card"
++        android:order="1"
++        settings:searchable="false" />
 +
 +    <com.android.settings.ax.AutoCategory
 +        android:key="ax_n1"
@@ -9203,10 +9208,10 @@ index 00000000000..47912f50034
 +}
 diff --git a/src/com/android/settings/ax/PowerRows.kt b/src/com/android/settings/ax/PowerRows.kt
 new file mode 100644
-index 00000000000..3432c5509ea
+index 00000000000..6bef9267e16
 --- /dev/null
 +++ b/src/com/android/settings/ax/PowerRows.kt
-@@ -0,0 +1,215 @@
+@@ -0,0 +1,284 @@
 +/* StarkOS v26: the last Power Hub pages as normal Settings pages. Every row writes the setting Power Hub wrote. */
 +package com.android.settings.ax
 +
@@ -9220,6 +9225,31 @@ index 00000000000..3432c5509ea
 +import android.text.format.DateFormat
 +import android.util.AttributeSet
 +import android.widget.Toast
++import androidx.compose.foundation.Canvas
++import androidx.compose.foundation.background
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Text
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.graphics.StrokeCap
++import androidx.compose.ui.graphics.StrokeJoin
++import androidx.compose.ui.graphics.drawscope.Stroke
++import androidx.compose.ui.graphics.drawscope.scale
++import androidx.compose.ui.graphics.vector.PathParser
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import com.android.settings.spa.preference.ComposeGroupSectionPreference
 +import androidx.preference.Preference
 +import androidx.preference.PreferenceCategory
 +import androidx.preference.SwitchPreferenceCompat
@@ -9291,6 +9321,41 @@ index 00000000000..3432c5509ea
 +    override fun onAttached() {
 +        super.onAttached()
 +        value = Settings.System.getInt(context.contentResolver, "freeform_launch_mode", 1).toString()
++    }
++}
++
++/** Nirvana at a glance: a leaf, and whether it is on. */
++class NirvanaCard @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : ComposeGroupSectionPreference(context, attrs) {
++    private val state = mutableStateOf("")
++    private val active = mutableStateOf(false)
++
++    fun show(on: Boolean, text: String) {
++        active.value = on
++        state.value = text
++    }
++
++    init {
++        setContent {
++            val c = MaterialTheme.colorScheme
++            val ink = if (active.value) c.onPrimary else c.onPrimaryContainer
++            Row(
++                Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp))
++                    .background(if (active.value) c.primary else c.primaryContainer).padding(horizontal = 20.dp, vertical = 18.dp),
++                verticalAlignment = Alignment.CenterVertically,
++                horizontalArrangement = Arrangement.spacedBy(16.dp),
++            ) {
++                Canvas(Modifier.size(38.dp)) {
++                    scale(size.width / 24f, Offset.Zero) {
++                        for (d in listOf("M12 3c3 3 4 6 4 9 0 4-2 7-4 9-2-2-4-5-4-9 0-3 1-6 4-9z", "M7.500 13C5 12 3.500 12 2 12.500 3 17 6.500 20 12 21", "M16.500 13c2.500-1 4-1 5.500-.5C21 17 17.500 20 12 21"))
++                            drawPath(PathParser().parsePathString(d).toPath(), ink, style = Stroke(1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
++                    }
++                }
++                Column {
++                    Text("Nirvana Mode", fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold, color = ink)
++                    Text(state.value, fontSize = 14.sp, lineHeight = 19.sp, color = ink)
++                }
++            }
++        }
 +    }
 +}
 +
@@ -9401,6 +9466,15 @@ index 00000000000..3432c5509ea
 +            summary = if (planned && !byHand) "On by the schedule until ${clock(utils.getEndTime())}" else "Pauses apps and hides their notifications"
 +        }
 +        findPreference<SwitchPreferenceCompat>("ax_nv_schedule")?.isChecked = utils.isScheduleEnabled()
++        findPreference<NirvanaCard>("ax_nv_card")?.show(
++            active,
++            when {
++                byHand -> "On until you turn it off"
++                planned -> "On until ${clock(utils.getEndTime())}"
++                utils.isScheduleEnabled() -> "Off, starts at ${clock(utils.getStartTime())}"
++                else -> "Off"
++            },
++        )
 +        findPreference<Preference>("ax_nv_start")?.summary = clock(utils.getStartTime())
 +        findPreference<Preference>("ax_nv_end")?.summary = clock(utils.getEndTime())
 +        val card = findPreference<PreferenceCategory>("ax_nv_apps") ?: return
@@ -12976,10 +13050,10 @@ index c4f447f44fb..2867af3bfbc 100644
          }
      }
 diff --git a/src/com/android/settings/widget/HighlightablePreferenceGroupAdapter.java b/src/com/android/settings/widget/HighlightablePreferenceGroupAdapter.java
-index 9914597d1b0..4a2ce14fe20 100644
+index 9914597d1b0..0ea0e4b7468 100644
 --- a/src/com/android/settings/widget/HighlightablePreferenceGroupAdapter.java
 +++ b/src/com/android/settings/widget/HighlightablePreferenceGroupAdapter.java
-@@ -142,8 +142,97 @@ public class HighlightablePreferenceGroupAdapter extends SettingsPreferenceGroup
+@@ -142,8 +142,103 @@ public class HighlightablePreferenceGroupAdapter extends SettingsPreferenceGroup
          super.onBindViewHolder(holder, position);
          updateBackground(holder, position);
          updateChevron(holder, getItem(position));
@@ -13072,12 +13146,18 @@ index 9914597d1b0..4a2ce14fe20 100644
 +            "ax_wifi_all", "ax_safety_center", "ax_duress", "unlock_set_or_change", "auto_reboot", "usbc_port", "ax_mobile_use", "ax_wifi_use", "ax_limits", "ax_all_apps", "connected_usb", "telephony_apn_key", "choose_network_key", "data_usage_summary",
 +            "phone_number", "network_mode_imei_info", "billing_cycle", "data_warning", "data_limit",
 +            "datura_firewall", "app_settings", "emergency_address_key",
-+            "cellular_security_network_internet", "cert_transparency_dl");
++            "cellular_security_network_internet", "cert_transparency_dl",
++            "fingerprint_settings",
++            "face_settings",
++            "biometric_settings",
++            "owner_info_settings",
++            "ax_nv_start",
++            "ax_nv_end");
 +
      /** StarkOS: an arrow on rows that open another page and have nothing else at their end. */
      private static void updateChevron(PreferenceViewHolder holder, Preference preference) {
          final View chevron = holder.itemView.findViewById(R.id.ax_chevron);
-@@ -152,11 +241,37 @@ public class HighlightablePreferenceGroupAdapter extends SettingsPreferenceGroup
+@@ -152,11 +247,37 @@ public class HighlightablePreferenceGroupAdapter extends SettingsPreferenceGroup
          }
          final android.view.ViewGroup widget =
                  holder.itemView.findViewById(android.R.id.widget_frame);
