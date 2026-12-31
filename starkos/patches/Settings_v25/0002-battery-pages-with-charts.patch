@@ -1,0 +1,1360 @@
+From 35684a971a27ea65ec534d5ed0afff0cc8d1a1cd Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Thu, 31 Dec 2026 06:21:17 +0000
+Subject: [PATCH] StarkOS v25: Settings: Battery in four tabs with charts from
+ the battery log
+
+---
+ ...sive_collapsing_toolbar_content_layout.xml |   2 +
+ ...slib_expressive_support_toolbar_layout.xml |   2 +
+ res/xml/power_usage_summary.xml               | 115 ++--
+ .../settings/fuelgauge/ax/BatteryLog.kt       | 392 +++++++++++
+ .../settings/fuelgauge/ax/BatteryPages.kt     | 628 ++++++++++++++++++
+ .../settings/fuelgauge/ax/BatteryPagesHost.kt |  30 +
+ .../batteryusage/PeriodicJobReceiver.java     |   1 +
+ .../batteryusage/PowerUsageSummary.java       |  26 +
+ 8 files changed, 1143 insertions(+), 53 deletions(-)
+ create mode 100644 src/com/android/settings/fuelgauge/ax/BatteryLog.kt
+ create mode 100644 src/com/android/settings/fuelgauge/ax/BatteryPages.kt
+ create mode 100644 src/com/android/settings/fuelgauge/ax/BatteryPagesHost.kt
+
+diff --git a/res/layout-v36/settingslib_expressive_collapsing_toolbar_content_layout.xml b/res/layout-v36/settingslib_expressive_collapsing_toolbar_content_layout.xml
+index 1237f42ecf6..578f6966472 100644
+--- a/res/layout-v36/settingslib_expressive_collapsing_toolbar_content_layout.xml
++++ b/res/layout-v36/settingslib_expressive_collapsing_toolbar_content_layout.xml
+@@ -50,6 +50,8 @@
+ 
+     <FrameLayout
+         android:id="@+id/content_frame"
++        android:clipChildren="true"
++        android:clipToPadding="true"
+         android:layout_width="match_parent"
+         android:layout_height="match_parent"
+         app:layout_behavior="@string/appbar_scrolling_view_behavior"/>
+diff --git a/res/layout-v36/settingslib_expressive_support_toolbar_layout.xml b/res/layout-v36/settingslib_expressive_support_toolbar_layout.xml
+index b002a36353b..3d5a697071b 100644
+--- a/res/layout-v36/settingslib_expressive_support_toolbar_layout.xml
++++ b/res/layout-v36/settingslib_expressive_support_toolbar_layout.xml
+@@ -32,6 +32,8 @@
+ 
+     <FrameLayout
+         android:id="@+id/content_frame"
++        android:clipChildren="true"
++        android:clipToPadding="true"
+         android:layout_width="match_parent"
+         android:layout_height="match_parent"
+         app:layout_behavior="@string/appbar_scrolling_view_behavior"/>
+diff --git a/res/xml/power_usage_summary.xml b/res/xml/power_usage_summary.xml
+index 63500ece07f..9188cc66b88 100644
+--- a/res/xml/power_usage_summary.xml
++++ b/res/xml/power_usage_summary.xml
+@@ -20,113 +20,122 @@
+     android:key="power_usage_summary_screen"
+     android:title="@string/power_usage_summary_title"
+     settings:keywords="@string/keywords_battery">
++    <com.android.settingslib.widget.LayoutPreference
++        android:key="battery_help_message"
++        android:layout="@layout/preference_battery_error"
++        android:selectable="false"
++        settings:searchable="false" />
++
++    <com.android.settings.spa.preference.ComposeGroupSectionPreference
++        android:key="ax_battery"
++        android:title="@string/power_usage_summary_title"
++        settings:searchable="false" />
+ 
++    <com.android.settingslib.widget.UntitledPreferenceCategory
++        android:key="ax_battery_hidden"
++        settings:isPreferenceVisible="false">
+     <com.android.settingslib.widget.UsageProgressBarPreference
+         android:key="battery_header"
+         android:title="@string/summary_placeholder"
+         android:selectable="false"
+         android:paddingBottom="0px"
+         settings:controller="com.android.settings.fuelgauge.BatteryHeaderPreferenceController" />
+-
+     <com.android.settings.fuelgauge.BatteryHeaderTextPreference
+         android:key="battery_header_text"
+         android:selectable="false"
+         settings:controller="com.android.settings.fuelgauge.BatteryHeaderTextPreferenceController" />
++    </com.android.settingslib.widget.UntitledPreferenceCategory>
+ 
+-    <com.android.settingslib.widget.LayoutPreference
+-        android:key="battery_help_message"
+-        android:layout="@layout/preference_battery_error"
+-        android:selectable="false"
+-        settings:searchable="false" />
+-
++    <com.android.settingslib.widget.UntitledPreferenceCategory
++        android:key="ax_battery_tab0">
+     <com.android.settingslib.widget.BannerMessagePreference
+         android:key="battery_tip"
+         android:title="@string/summary_placeholder"
+         settings:controller="com.android.settings.fuelgauge.batterytip.BatteryTipPreferenceController" />
++        <Preference
++            android:fragment="com.android.settings.fuelgauge.batterysaver.BatterySaverSettings"
++            android:key="battery_saver_summary"
++            android:title="@string/battery_saver"
++            settings:keywords="@string/keywords_battery_saver"
++            settings:controller="com.android.settings.fuelgauge.BatterySaverController" />
++        <Preference
++            android:fragment="com.android.settings.fuelgauge.SmartBatterySettings"
++            android:key="smart_battery_manager"
++            android:title="@string/smart_battery_manager_title"
++            settings:controller="com.android.settings.fuelgauge.batterytip.BatteryManagerPreferenceController"
++            settings:keywords="@string/keywords_battery_adaptive_preferences" />
++    <Preference
++        android:key="sleep_mode"
++        android:title="@string/sleep_mode_title"
++        android:fragment="com.android.settings.fuelgauge.sleepmode.SleepMode" />
++        <SwitchPreferenceCompat
++            android:key="status_bar_show_battery_percent"
++            android:title="@string/battery_percentage"
++            android:summary="@string/battery_percentage_description"
++            settings:controller="com.android.settings.display.BatteryPercentagePreferenceController" />
++        <SwitchPreferenceCompat
++            android:key="ax_battery_live"
++            android:title="Live numbers in the notifications"
++            android:summary="Power, temperature and time left"
++            android:persistent="false" />
++    </com.android.settingslib.widget.UntitledPreferenceCategory>
+ 
+     <com.android.settingslib.widget.UntitledPreferenceCategory
+-        android:key="power_usage_summary_category">
++        android:key="ax_battery_tab1"
++        settings:isPreferenceVisible="false">
+         <Preference
+             android:fragment="com.android.settings.fuelgauge.batteryusage.PowerUsageAdvanced"
+             android:key="battery_usage_summary"
+             android:title="@string/advanced_battery_preference_title"
+             android:summary="@string/advanced_battery_preference_summary"
+             settings:keywords="@string/keywords_battery_usage" />
+-
++        <Preference
++            android:key="app_battery_usage"
++            android:title="@string/app_battery_usage_title"
++            settings:controller="com.android.settings.fuelgauge.AppBatteryUsagePrefController" />
+         <Preference
+             android:fragment="com.android.settings.fuelgauge.batteryusage.DetailedBatteryStats"
+             android:key="detailed_battery_stats"
+             android:title="@string/detailed_battery_stats_title"
+             android:summary="@string/detailed_battery_stats_summary"
+             settings:keywords="@string/keywords_battery_usage" />
+-
+-        <Preference
+-            android:key="app_battery_usage"
+-            android:title="@string/app_battery_usage_title"
+-            settings:controller="com.android.settings.fuelgauge.AppBatteryUsagePrefController" />
+-
+-        <Preference
+-            android:fragment="com.android.settings.fuelgauge.batterysaver.BatterySaverSettings"
+-            android:key="battery_saver_summary"
+-            android:title="@string/battery_saver"
+-            settings:keywords="@string/keywords_battery_saver"
+-            settings:controller="com.android.settings.fuelgauge.BatterySaverController" />
+-
+-        <Preference
+-            android:fragment="com.android.settings.fuelgauge.SmartBatterySettings"
+-            android:key="smart_battery_manager"
+-            android:title="@string/smart_battery_manager_title"
+-            settings:controller="com.android.settings.fuelgauge.batterytip.BatteryManagerPreferenceController"
+-            settings:keywords="@string/keywords_battery_adaptive_preferences" />
++    <com.android.settingslib.widget.FooterPreference
++        android:key="power_usage_footer"
++        android:title="@string/battery_footer_summary"
++        settings:searchable="false" />
+     </com.android.settingslib.widget.UntitledPreferenceCategory>
+ 
+     <com.android.settingslib.widget.UntitledPreferenceCategory
+-        android:key="percentage_category">
+-
+-    <!-- Charging control -->
+-    <Preference
++        android:key="ax_battery_tab2"
++        settings:isPreferenceVisible="false">
++        <Preference
+         android:key="charging_control"
+         android:title="@string/charging_control_title"
+         android:summary="@string/charging_control_summary"
+         android:fragment="com.android.settings.health.ChargingControlSettings"
+         settings:controller="com.android.settings.health.ChargingControlPreferenceController" />
+-
+-    <!-- StarkOS: pause charging (bypass) -->
+-    <SwitchPreferenceCompat
++        <SwitchPreferenceCompat
+         android:key="pause_charging"
+         android:title="@string/pause_charging_title"
+         android:summary="@string/pause_charging_summary"
+         settings:controller="com.android.settings.health.PauseChargingPreferenceController" />
+-
+-    <!-- Charging speed -->
+-    <ListPreference
++        <ListPreference
+         android:entries="@*android:array/charging_speed_entries"
+         android:entryValues="@*android:array/charging_speed_values"
+         android:key="charging_speed"
+         android:summary="%s"
+         android:title="@*android:string/charging_speed"
+         settings:controller="com.android.settings.fuelgauge.ChargingSpeedPreferenceController" />
+-
+-    <Preference
+-        android:key="sleep_mode"
+-        android:title="@string/sleep_mode_title"
+-        android:fragment="com.android.settings.fuelgauge.sleepmode.SleepMode" />
+-
+-        <SwitchPreferenceCompat
+-            android:key="status_bar_show_battery_percent"
+-            android:title="@string/battery_percentage"
+-            android:summary="@string/battery_percentage_description"
+-            settings:controller="com.android.settings.display.BatteryPercentagePreferenceController" />
+     </com.android.settingslib.widget.UntitledPreferenceCategory>
+ 
++    <com.android.settingslib.widget.UntitledPreferenceCategory
++        android:key="ax_battery_tab3"
++        settings:isPreferenceVisible="false">
+     <Preference
+         android:key="battery_info"
+         android:title="@string/battery_info"
+         android:fragment="com.android.settings.deviceinfo.batteryinfo.BatteryInfoFragment"
+         settings:keywords="@string/keywords_battery_info"/>
++    </com.android.settingslib.widget.UntitledPreferenceCategory>
+ 
+-    <com.android.settingslib.widget.FooterPreference
+-        android:key="power_usage_footer"
+-        android:title="@string/battery_footer_summary"
+-        settings:searchable="false" />
+ </PreferenceScreen>
+diff --git a/src/com/android/settings/fuelgauge/ax/BatteryLog.kt b/src/com/android/settings/fuelgauge/ax/BatteryLog.kt
+new file mode 100644
+index 00000000000..25e8f958b2b
+--- /dev/null
++++ b/src/com/android/settings/fuelgauge/ax/BatteryLog.kt
+@@ -0,0 +1,392 @@
++/*
++ * StarkOS: everything the Battery pages draw, read from Android's own battery log.
++ */
++package com.android.settings.fuelgauge.ax
++
++import android.content.Context
++import android.content.Intent
++import android.content.IntentFilter
++import android.os.BatteryConsumer
++import android.os.BatteryManager
++import android.os.BatteryStats.HistoryItem
++import android.os.BatteryStatsManager
++import android.os.BatterySummaryStats
++import android.os.BatteryUsageStats
++import android.os.BatteryUsageStatsQuery
++import android.util.Log
++import java.time.Instant
++import java.time.LocalDate
++import java.time.ZoneId
++import kotlin.math.abs
++
++/** One moment of the log. Temperature in tenths of a degree, voltage in mV, charge in uAh. */
++class Moment(
++    val time: Long,
++    val level: Int,
++    val temp: Int,
++    val volt: Int,
++    val charge: Int,
++    val plugged: Boolean,
++    val screen: Boolean,
++)
++
++class Charge(
++    val start: Long,
++    val end: Long,
++    val from: Int,
++    val to: Int,
++    val maxTemp: Int,
++    /** Battery level to watts going into the battery. */
++    val curve: List<Pair<Int, Float>>,
++)
++
++class Share(val name: String, val value: Double)
++
++class BatteryPicture(
++    val levels: List<Pair<Long, Int>>,
++    val screenOn: List<LongRange>,
++    val days: List<Pair<LocalDate, Long>>,
++    val charges: List<Charge>,
++    val above80: Float,
++    val below20: Float,
++    val hot: Float,
++    val wearDays: Int,
++    val summary: BatterySummaryStats?,
++    val parts: List<Share>,
++    val wakes: List<Share>,
++    val now: Long,
++)
++
++object BatteryLog {
++    private const val TAG = "AxBatteryLog"
++    private const val HOUR = 3_600_000L
++    const val DAY = 24 * HOUR
++    /** The log only has changes. A longer hole than this is the phone being off, not a long state. */
++    private const val LONGEST = 3 * HOUR
++
++    fun load(context: Context): BatteryPicture {
++        val manager = context.getSystemService(BatteryStatsManager::class.java)!!
++        val now = System.currentTimeMillis()
++        var moments = emptyList<Moment>()
++        var parts = emptyList<Share>()
++        // Android gives two hours unless asked for more. The long log first, the short one if that fails.
++        for (long in listOf(10 * DAY, DAY)) {
++            attempt("usage") {
++                val query =
++                    BatteryUsageStatsQuery.Builder()
++                        .includeBatteryHistory()
++                        .setPreferredHistoryDurationMs(long)
++                        .build()
++                manager.getBatteryUsageStats(query).use { stats ->
++                    moments = read(stats, now)
++                    parts = parts(stats)
++                }
++            }
++            if (moments.isNotEmpty()) break
++        }
++        Log.i(TAG, "${moments.size} moments in ${System.currentTimeMillis() - now} ms")
++        var summary: BatterySummaryStats? = null
++        attempt("summary") { summary = manager.batterySummaryStats }
++        var wakes = emptyList<Share>()
++        attempt("wakes") {
++            wakes =
++                manager.wakeupReasonStats
++                    .orEmpty()
++                    .groupBy { wakeName(it.name) }
++                    .map { (name, all) -> Share(name, all.sumOf { it.count.toLong() }.toDouble()) }
++                    .filter { it.value > 0 }
++                    .sortedByDescending { it.value }
++                    .take(6)
++        }
++        val day = moments.filter { it.time >= now - DAY }
++        return BatteryPicture(
++            levels = levels(day, now),
++            screenOn = screenOn(day, now),
++            days = days(moments, now),
++            charges = charges(moments),
++            above80 = share(moments) { it.level > 80 },
++            below20 = share(moments) { it.level < 20 },
++            hot = share(moments) { it.temp >= 400 },
++            wearDays = if (moments.isEmpty()) 0 else ((now - moments[0].time) / DAY).toInt().coerceAtLeast(1),
++            summary = summary,
++            parts = parts,
++            wakes = wakes,
++            now = now,
++        )
++    }
++
++    private inline fun attempt(what: String, block: () -> Unit) {
++        try {
++            block()
++        } catch (e: Exception) {
++            Log.w(TAG, what, e)
++        }
++    }
++
++    private fun read(stats: BatteryUsageStats, now: Long): List<Moment> {
++        val out = ArrayList<Moment>(8192)
++        var offset = Long.MIN_VALUE
++        var last: Moment? = null
++        stats.iterateBatteryStatsHistory().use { log ->
++            while (true) {
++                val item = log.next() ?: break
++                if (item.cmd == HistoryItem.CMD_CURRENT_TIME || item.cmd == HistoryItem.CMD_RESET) {
++                    offset = item.currentTime - item.time
++                    continue
++                }
++                if (!item.isDeltaData || offset == Long.MIN_VALUE || item.batteryLevel <= 0) continue
++                val time = item.time + offset
++                if (time > now + HOUR) continue
++                val plugged = item.batteryPlugType.toInt() != 0
++                val screen = item.states and HistoryItem.STATE_SCREEN_ON_FLAG != 0
++                val before = last
++                if (
++                    before != null &&
++                        time - before.time < 120_000 &&
++                        before.level == item.batteryLevel.toInt() &&
++                        before.plugged == plugged &&
++                        before.screen == screen
++                )
++                    continue
++                if (before != null && time < before.time) continue
++                last =
++                    Moment(
++                        time,
++                        item.batteryLevel.toInt(),
++                        item.batteryTemperature.toInt(),
++                        item.batteryVoltage.toInt(),
++                        item.batteryChargeUah,
++                        plugged,
++                        screen,
++                    )
++                out.add(last!!)
++            }
++        }
++        return out
++    }
++
++    /** One level for every ten minutes of the last day. */
++    private fun levels(day: List<Moment>, now: Long): List<Pair<Long, Int>> {
++        if (day.isEmpty()) return emptyList()
++        val out = ArrayList<Pair<Long, Int>>()
++        var i = 0
++        var t = maxOf(day[0].time, now - DAY)
++        while (t <= now) {
++            while (i + 1 < day.size && day[i + 1].time <= t) i++
++            out.add(t to day[i].level)
++            t += 600_000
++        }
++        out.add(now to day.last().level)
++        return out
++    }
++
++    private fun screenOn(day: List<Moment>, now: Long): List<LongRange> {
++        val out = ArrayList<LongRange>()
++        var start = 0L
++        for (m in day) {
++            if (m.screen && start == 0L) start = m.time
++            if (!m.screen && start != 0L) {
++                // Short looks close to each other are one block
++                val before = out.lastOrNull()
++                if (before != null && start - before.last < 300_000) out[out.size - 1] = before.first..m.time
++                else out.add(start..m.time)
++                start = 0L
++            }
++        }
++        if (start != 0L) out.add(start..now)
++        return out
++    }
++
++    private inline fun each(all: List<Moment>, use: (Moment, Long) -> Unit) {
++        for (i in 0 until all.size - 1) {
++            val length = all[i + 1].time - all[i].time
++            if (length in 1..LONGEST) use(all[i], length)
++        }
++    }
++
++    private inline fun share(all: List<Moment>, which: (Moment) -> Boolean): Float {
++        var sum = 0L
++        var hit = 0L
++        each(all) { m, length ->
++            sum += length
++            if (which(m)) hit += length
++        }
++        return if (sum == 0L) 0f else hit.toFloat() / sum
++    }
++
++    private fun days(all: List<Moment>, now: Long): List<Pair<LocalDate, Long>> {
++        val zone = ZoneId.systemDefault()
++        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
++        val sums = HashMap<LocalDate, Long>()
++        each(all) { m, length ->
++            if (m.screen) sums.merge(Instant.ofEpochMilli(m.time).atZone(zone).toLocalDate(), length, Long::plus)
++        }
++        val first = all.firstOrNull()?.let { Instant.ofEpochMilli(it.time).atZone(zone).toLocalDate() } ?: today
++        return (6L downTo 0L).map { today.minusDays(it) }.filter { it >= first }.map { it to (sums[it] ?: 0L) }
++    }
++
++    private fun charges(all: List<Moment>): List<Charge> {
++        val out = ArrayList<Charge>()
++        var from = -1
++        fun close(to: Int) {
++            val run = all.subList(from, to)
++            if (run.size > 1 && run.last().level - run[0].level >= 3)
++                out.add(
++                    Charge(
++                        run[0].time,
++                        run.last().time,
++                        run[0].level,
++                        run.last().level,
++                        run.maxOf { it.temp },
++                        curve(run),
++                    )
++                )
++            from = -1
++        }
++        for (i in all.indices) {
++            if (all[i].plugged && from < 0) from = i
++            if (!all[i].plugged && from >= 0) close(i)
++        }
++        if (from >= 0) close(all.size)
++        return out.reversed()
++    }
++
++    /** Power is what the battery gained over 3 percent, not a reading of the charger. */
++    private fun curve(run: List<Moment>): List<Pair<Int, Float>> {
++        val first = LinkedHashMap<Int, Moment>()
++        for (m in run) if (m.charge > 0) first.putIfAbsent(m.level, m)
++        val steps = first.values.toList()
++        val out = ArrayList<Pair<Int, Float>>()
++        for (i in 0 until steps.size - 3) {
++            val a = steps[i]
++            val b = steps[i + 3]
++            val hours = (b.time - a.time) / HOUR.toFloat()
++            if (hours <= 0f || b.charge <= a.charge) continue
++            val watts = (b.charge - a.charge) / 1_000_000f * ((a.volt + b.volt) / 2000f) / hours
++            if (watts < 150f) out.add(b.level to watts)
++        }
++        return out
++    }
++
++    private fun parts(stats: BatteryUsageStats): List<Share> {
++        val device =
++            stats.getAggregateBatteryConsumer(BatteryUsageStats.AGGREGATE_BATTERY_CONSUMER_SCOPE_DEVICE)
++        val all = HashMap<String, Double>()
++        for (id in device.powerComponentIds) {
++            if (
++                id == BatteryConsumer.POWER_COMPONENT_BASE ||
++                    id == BatteryConsumer.POWER_COMPONENT_REATTRIBUTED_TO_OTHER_CONSUMERS
++            )
++                continue
++            val power = device.getConsumedPower(id)
++            if (power > 0) all.merge(partName(device.getPowerComponentName(id)), power, Double::plus)
++        }
++        val sum = all.values.sum()
++        if (sum <= 0) return emptyList()
++        val sorted = all.map { Share(it.key, it.value / sum) }.sortedByDescending { it.value }
++        val shown = sorted.take(6).filter { it.value >= 0.01 }
++        val rest = sorted.drop(shown.size).sumOf { it.value }
++        return shown + if (rest >= 0.005) listOf(Share("Everything else", rest)) else emptyList()
++    }
++
++    private fun partName(raw: String): String =
++        when (raw.lowercase()) {
++            "screen" -> "Screen"
++            "cpu" -> "Processor"
++            "mobile_radio", "mobile-radio" -> "Mobile network"
++            "wifi" -> "Wi-Fi"
++            "bluetooth" -> "Bluetooth"
++            "audio" -> "Sound"
++            "video" -> "Video"
++            "camera" -> "Camera"
++            "gnss" -> "Location"
++            "sensors" -> "Sensors"
++            "wakelock" -> "Kept awake by apps"
++            "ambient_display" -> "Always-on display"
++            "idle" -> "Asleep"
++            "phone" -> "Calls"
++            "memory" -> "Memory"
++            else -> raw.replace('_', ' ').replaceFirstChar { it.uppercase() }
++        }
++
++    private fun wakeName(raw: String): String {
++        val s = raw.lowercase()
++        fun has(vararg words: String) = words.any { it in s }
++        return when {
++            has("alarm", "rtc", "timer") -> "Timers and alarms"
++            has("wlan", "wifi", "cnss", "wcn", "qcom_rx_wakelock") -> "Wi-Fi"
++            has("modem", "mpss", "ipa", "qmi", "wwan", "rmnet", "smp2p", "qrtr", "glink") -> "Mobile network"
++            has("bluetooth", "bt_", "btfm") -> "Bluetooth"
++            has("sensor", "slpi", "adsp", "ssc") -> "Sensors and sound"
++            has("usb", "ucsi", "charger", "battery", "chg") -> "Charger and USB"
++            has("touch", "goodix", "gpio", "pwrkey", "pon", "fingerprint", "volume", "event") -> "Buttons, touch, fingerprint"
++            has("abort") -> "Sleep broken off"
++            else -> "Other parts"
++        }
++    }
++}
++
++/** What the battery says right now. */
++class Live(
++    val level: Int,
++    val plugged: Boolean,
++    val full: Boolean,
++    val milliamps: Int,
++    val millivolts: Int,
++    val temp: Int,
++    val msToFull: Long,
++    val cycles: Int,
++    val capacity: Int,
++    val design: Int,
++) {
++    val watts
++        get() = abs(milliamps) / 1000f * millivolts / 1000f
++
++    companion object {
++        fun read(context: Context): Live {
++            val i = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: Intent()
++            val manager = context.getSystemService(BatteryManager::class.java)!!
++            val current = manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
++            val scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
++            return Live(
++                level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / scale,
++                plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0,
++                full = i.getIntExtra(BatteryManager.EXTRA_STATUS, 0) == BatteryManager.BATTERY_STATUS_FULL,
++                milliamps = if (current == Int.MIN_VALUE) 0 else current / 1000,
++                millivolts = i.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0),
++                temp = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0),
++                msToFull = manager.computeChargeTimeRemaining(),
++                cycles = i.getIntExtra(BatteryManager.EXTRA_CYCLE_COUNT, -1),
++                capacity = i.getIntExtra(BatteryManager.EXTRA_MAXIMUM_CAPACITY, -1) / 1000,
++                design = i.getIntExtra(BatteryManager.EXTRA_DESIGN_CAPACITY, -1) / 1000,
++            )
++        }
++    }
++}
++
++/** One capacity reading for each day, written by the hourly battery job and when the page opens. */
++object CapacityDiary {
++    private const val FILE = "ax_battery_capacity"
++
++    @JvmStatic
++    fun note(context: Context) {
++        val capacity = Live.read(context).capacity
++        if (capacity > 0)
++            context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
++                .edit()
++                .putInt(LocalDate.now().toString(), capacity)
++                .apply()
++    }
++
++    fun read(context: Context): List<Pair<LocalDate, Int>> =
++        context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
++            .all
++            .mapNotNull { (day, v) ->
++                try {
++                    LocalDate.parse(day) to (v as Int)
++                } catch (_: Exception) {
++                    null
++                }
++            }
++            .sortedBy { it.first }
++}
+diff --git a/src/com/android/settings/fuelgauge/ax/BatteryPages.kt b/src/com/android/settings/fuelgauge/ax/BatteryPages.kt
+new file mode 100644
+index 00000000000..8206f0ad5ad
+--- /dev/null
++++ b/src/com/android/settings/fuelgauge/ax/BatteryPages.kt
+@@ -0,0 +1,628 @@
++/*
++ * StarkOS: the four Battery pages. The settings themselves stay normal preferences below this block.
++ */
++package com.android.settings.fuelgauge.ax
++
++import android.text.format.DateFormat
++import androidx.compose.foundation.Canvas
++import androidx.compose.foundation.background
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.gestures.detectHorizontalDragGestures
++import androidx.compose.foundation.gestures.detectTapGestures
++import androidx.compose.foundation.interaction.MutableInteractionSource
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.ColumnScope
++import androidx.compose.foundation.layout.IntrinsicSize
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.fillMaxHeight
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.layout.width
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.produceState
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.geometry.CornerRadius
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.graphics.Path
++import androidx.compose.ui.graphics.PathEffect
++import androidx.compose.ui.graphics.StrokeCap
++import androidx.compose.ui.graphics.StrokeJoin
++import androidx.compose.ui.graphics.drawscope.Stroke
++import androidx.compose.ui.input.pointer.pointerInput
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.semantics.Role
++import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.semantics
++import androidx.compose.ui.semantics.selected
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.text.drawText
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.text.rememberTextMeasurer
++import androidx.compose.ui.text.style.TextAlign
++import androidx.compose.ui.unit.Dp
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import java.time.LocalDate
++import java.time.format.DateTimeFormatter
++import java.time.format.TextStyle as DayStyle
++import java.util.Date
++import java.util.Locale
++import kotlin.math.max
++import kotlin.math.roundToInt
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.withContext
++
++private val names = listOf("Now", "Use", "Charging", "Health")
++
++/** [tab] lives in the fragment, which also shows and hides the settings below. */
++@Composable
++fun BatteryPages(tab: Int, onTab: (Int) -> Unit) {
++    val context = LocalContext.current
++    val live by
++        produceState(remember { Live.read(context) }) {
++            while (true) {
++                delay(2000)
++                value = withContext(Dispatchers.IO) { Live.read(context) }
++            }
++        }
++    val picture by
++        produceState<BatteryPicture?>(null) {
++            withContext(Dispatchers.IO) {
++                CapacityDiary.note(context)
++                val p = BatteryLog.load(context)
++                withContext(Dispatchers.Main) { value = p }
++            }
++        }
++    Column(
++        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 10.dp),
++        verticalArrangement = Arrangement.spacedBy(10.dp),
++    ) {
++        Tabs(tab, onTab)
++        when (tab) {
++            0 -> Now(live, picture)
++            1 -> Use(picture)
++            2 -> Charging(live, picture)
++            else -> Health(live, picture)
++        }
++    }
++}
++
++@Composable
++private fun Tabs(tab: Int, onTab: (Int) -> Unit) {
++    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
++        names.forEachIndexed { i, name ->
++            val on = i == tab
++            Column(
++                Modifier.width(IntrinsicSize.Max)
++                    .height(46.dp)
++                    .clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { onTab(i) }
++                    .semantics { selected = on }
++            ) {
++                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
++                    Text(
++                        name,
++                        fontSize = 17.sp,
++                        fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
++                        color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
++                    )
++                }
++                Box(
++                    Modifier.fillMaxWidth()
++                        .height(3.dp)
++                        .background(
++                            if (on) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
++                            RoundedCornerShape(2.dp),
++                        )
++                )
++            }
++        }
++    }
++}
++
++// ---- Now
++
++@Composable
++private fun Now(live: Live, picture: BatteryPicture?) {
++    val context = LocalContext.current
++    fun clock(t: Long) = DateFormat.getTimeFormat(context).format(Date(t))
++    Card {
++        Row(verticalAlignment = Alignment.Bottom) {
++            Text(
++                "${live.level}%",
++                fontSize = 54.sp,
++                lineHeight = 58.sp,
++                fontWeight = FontWeight.Bold,
++                letterSpacing = (-1).sp,
++                color = MaterialTheme.colorScheme.onSurface,
++            )
++            Spacer(Modifier.weight(1f))
++            Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(bottom = 6.dp)) {
++                Text(
++                    when {
++                        live.full -> "Full"
++                        live.plugged && live.milliamps > 0 -> "Charging at ${one(live.watts)} W"
++                        live.plugged -> "Plugged in, not charging"
++                        else -> "Using ${one(live.watts)} W"
++                    },
++                    fontSize = 14.sp,
++                    fontWeight = FontWeight.Bold,
++                    color = MaterialTheme.colorScheme.onSurface,
++                )
++                if (live.plugged && !live.full && live.msToFull > 0) Small("Full in ${span(live.msToFull)}")
++            }
++        }
++        Spacer(Modifier.height(12.dp))
++        val levels = picture?.levels.orEmpty()
++        if (levels.size > 2) {
++            Chart(
++                xs = levels.map { it.first.toFloat() - levels[0].first },
++                ys = levels.map { it.second.toFloat() },
++                top = 100f,
++                lines = listOf(100, 50, 0),
++                labels = (0..3).map { clock(levels[0].first + (levels.last().first - levels[0].first) * it / 3) },
++                describe = "Battery level over the last day",
++                read = { "${clock(levels[it].first)}, ${levels[it].second}%" },
++                blocks =
++                    picture!!.screenOn.map {
++                        (it.first - levels[0].first).toFloat() to (it.last - levels[0].first).toFloat()
++                    },
++            )
++            Small("Blocks below the chart: screen on. Slide a finger to read any moment.", Modifier.padding(top = 6.dp))
++        } else Waiting(picture)
++    }
++    Pair2(
++        { Stat("Power", one(live.watts), "W") },
++        { Stat("Current", "%,d".format(live.milliamps), "mA") },
++    )
++    Pair2(
++        { Stat("Temperature", one(live.temp / 10f), "°C") },
++        { Stat("Voltage", "%.2f".format(live.millivolts / 1000f), "V") },
++    )
++    val s = picture?.summary
++    if (s != null) {
++        val on = rate(s.screenOnDischargePercent, s.screenOnTimeMs)
++        val off = rate(s.screenOffDischargePercent, s.screenOffTimeMs)
++        val mix =
++            rate(s.screenOnDischargePercent + s.screenOffDischargePercent, s.screenOnTimeMs + s.screenOffTimeMs)
++        Card {
++            Title("${live.level}% would last", "At your pace since the last charge")
++            Row {
++                listOf("Screen on" to on, "Your mix" to mix, "Screen off" to off).forEach { (name, r) ->
++                    Column(Modifier.weight(1f)) {
++                        Big(if (r == null || r <= 0f) "Too early" else "${(live.level / r).roundToInt()} h", 21)
++                        Small(name)
++                    }
++                }
++            }
++        }
++    }
++}
++
++/** Percent an hour, or null while there is too little to divide. */
++private fun rate(percent: Int, ms: Long): Float? =
++    if (ms < 15 * 60_000 || percent < 1) null else percent / (ms / 3_600_000f)
++
++// ---- Use
++
++@Composable
++private fun Use(picture: BatteryPicture?) {
++    if (picture == null) return Card { Waiting(null) }
++    picture.summary?.let { s ->
++        Pair2(
++            { Drain("Screen on", s.screenOnDischargePercent, s.screenOnTimeMs) },
++            { Drain("Screen off", s.screenOffDischargePercent, s.screenOffTimeMs) },
++        )
++        if (s.screenOffTimeMs > 60_000) {
++            val asleep = (s.deepSleepTimeMs.toFloat() / s.screenOffTimeMs).coerceIn(0f, 1f)
++            Card {
++                Title("While the screen was off")
++                Row(Modifier.fillMaxWidth().height(14.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
++                    if (asleep > 0.01f)
++                        Box(
++                            Modifier.weight(asleep)
++                                .fillMaxHeight()
++                                .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp, 0.dp, 0.dp, 4.dp))
++                        )
++                    if (asleep < 0.99f)
++                        Box(
++                            Modifier.weight(1f - asleep)
++                                .fillMaxHeight()
++                                .background(MaterialTheme.colorScheme.outline, RoundedCornerShape(0.dp, 4.dp, 4.dp, 0.dp))
++                        )
++                }
++                Row(Modifier.padding(top = 10.dp)) {
++                    Column(Modifier.weight(1f)) {
++                        Strong("Asleep, ${percent(asleep)}")
++                        Small(span(s.deepSleepTimeMs))
++                    }
++                    Column(horizontalAlignment = Alignment.End) {
++                        Strong("Awake, ${percent(1 - asleep)}")
++                        Small(span(s.screenOffTimeMs - s.deepSleepTimeMs))
++                    }
++                }
++            }
++        }
++    }
++    if (picture.wakes.isNotEmpty())
++        Card {
++            Title("What woke the phone", "Since the last charge")
++            val most = picture.wakes[0].value
++            picture.wakes.forEach { Bar(it.name, "%,d times".format(it.value.toLong()), (it.value / most).toFloat()) }
++        }
++    if (picture.parts.isNotEmpty())
++        Card {
++            Title("Power by part", "Since the last charge")
++            val most = picture.parts.maxOf { it.value }
++            picture.parts.forEach { Bar(it.name, percent(it.value.toFloat()), (it.value / most).toFloat()) }
++        }
++    if (picture.days.any { it.second > 0 })
++        Card {
++            Title("Screen time", if (picture.days.size == 1) "Today" else "Last ${picture.days.size} days")
++            Days(picture.days)
++        }
++}
++
++@Composable
++private fun Drain(name: String, percent: Int, ms: Long) {
++    Card {
++        Small(name)
++        val r = rate(percent, ms)
++        Big(if (r == null) "Too early" else "${one(r)}%", 25)
++        Small("an hour")
++        Strong("$percent% in ${span(ms)}", Modifier.padding(top = 10.dp))
++    }
++}
++
++@Composable
++private fun Days(days: List<Pair<LocalDate, Long>>) {
++    val most = days.maxOf { it.second }.coerceAtLeast(1L)
++    Row(Modifier.fillMaxWidth().height(142.dp), verticalAlignment = Alignment.Bottom) {
++        days.forEachIndexed { i, (day, ms) ->
++            val today = i == days.size - 1
++            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
++                if (today || ms == most)
++                    Text(
++                        "${ms / 3_600_000}:${"%02d".format(ms / 60_000 % 60)}",
++                        fontSize = 12.sp,
++                        fontWeight = FontWeight.Bold,
++                        color = MaterialTheme.colorScheme.onSurface,
++                    )
++                Box(
++                    Modifier.padding(vertical = 4.dp)
++                        .width(24.dp)
++                        .height(max(3f, 92f * ms / most).dp)
++                        .background(
++                            MaterialTheme.colorScheme.primary.copy(alpha = if (today) 1f else 0.45f),
++                            RoundedCornerShape(4.dp, 4.dp, 0.dp, 0.dp),
++                        )
++                )
++                Small(if (today) "Today" else day.dayOfWeek.getDisplayName(DayStyle.SHORT, Locale.getDefault()))
++            }
++        }
++    }
++}
++
++// ---- Charging
++
++@Composable
++private fun Charging(live: Live, picture: BatteryPicture?) {
++    val context = LocalContext.current
++    if (picture == null) return Card { Waiting(null) }
++    val shown = picture.charges.firstOrNull { it.curve.size >= 12 }
++    if (shown != null)
++        Card {
++            val peak = shown.curve.maxOf { it.second }
++            Title(
++                "Last long charge",
++                "From ${shown.from}% to ${shown.to}% in ${span(shown.end - shown.start)}, ${peak.roundToInt()} W at most",
++            )
++            val top = (((peak / 10).toInt() + 1) * 10).toFloat()
++            val low = shown.curve.first().first
++            val high = shown.curve.last().first
++            Chart(
++                xs = shown.curve.map { (it.first - low).toFloat() },
++                ys = shown.curve.map { it.second },
++                top = top,
++                lines = listOf(top.toInt(), top.toInt() / 2, 0),
++                labels = (0..3).map { "${low + (high - low) * it / 3}%" },
++                describe = "Charging power against battery level",
++                read = { "${shown.curve[it].first}%, ${one(shown.curve[it].second)} W" },
++            )
++            Small("Watts going into the battery, by battery level", Modifier.padding(top = 4.dp))
++        }
++    if (picture.charges.isNotEmpty())
++        Card {
++            Title("Last charges")
++            val time = DateFormat.getTimeFormat(context)
++            val date = DateFormat.getMediumDateFormat(context)
++            picture.charges.take(6).forEachIndexed { i, c ->
++                Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
++                    Column(Modifier.weight(1f)) {
++                        Strong("${date.format(Date(c.start))}, ${time.format(Date(c.start))}")
++                        val going = i == 0 && live.plugged && picture.now - c.end < 600_000
++                        Small("${c.from}% to ${if (going) "now" else "${c.to}%"}, ${span(c.end - c.start)}")
++                    }
++                    Small("${one(c.maxTemp / 10f)} °C at most")
++                }
++            }
++        }
++}
++
++// ---- Health
++
++@Composable
++private fun Health(live: Live, picture: BatteryPicture?) {
++    val context = LocalContext.current
++    if (live.capacity > 0 && live.design > 0) {
++        val left = (live.capacity.toFloat() / live.design).coerceIn(0f, 1f)
++        Card {
++            Row(verticalAlignment = Alignment.CenterVertically) {
++                val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
++                val fill = MaterialTheme.colorScheme.primary
++                Box(Modifier.size(124.dp), contentAlignment = Alignment.Center) {
++                    Canvas(Modifier.size(112.dp)) {
++                        val line = Stroke(13.dp.toPx(), cap = StrokeCap.Round)
++                        drawArc(track, 0f, 360f, false, style = line)
++                        drawArc(fill, -90f, 360f * left, false, style = line)
++                    }
++                    Big(percent(left), 29)
++                }
++                Spacer(Modifier.width(18.dp))
++                Column {
++                    Big(if (left >= 0.8f) "Good" else if (left >= 0.7f) "Worn" else "Very worn", 20)
++                    Small("Holds %,d mAh. It held %,d mAh when new.".format(live.capacity, live.design), Modifier.padding(top = 4.dp))
++                }
++            }
++        }
++        Pair2(
++            { Stat("Charge cycles", if (live.cycles > 0) "%,d".format(live.cycles) else "Unknown", "") },
++            { Stat("Lost so far", "%,d".format((live.design - live.capacity).coerceAtLeast(0)), "mAh") },
++        )
++    }
++    val diary = remember(picture) { CapacityDiary.read(context) }
++    Card {
++        if (diary.size < 5) Title("Capacity over time", "Needs a few days. ${diary.size} so far, one is added each day.")
++        else {
++            Title("Capacity over time", "In mAh")
++            val step = 100
++            val high = (diary.maxOf { it.second } / step + 1) * step
++            val low = (diary.minOf { it.second } / step) * step
++            val first = diary[0].first.toEpochDay()
++            val days = DateTimeFormatter.ofPattern("d MMM")
++            Chart(
++                xs = diary.map { (it.first.toEpochDay() - first).toFloat() },
++                ys = diary.map { (it.second - low).toFloat() },
++                top = (high - low).toFloat(),
++                lines = listOf(high - low, (high - low) / 2, 0),
++                lineName = { "%,d".format(it + low) },
++                labels = listOf(diary[0].first.format(days), diary.last().first.format(days)),
++                describe = "Battery capacity over time",
++                read = { "${diary[it].first.format(days)}, %,d".format(diary[it].second) },
++                fill = false,
++            )
++        }
++    }
++    if (picture != null && picture.wearDays > 0)
++        Card {
++            Title("What wears it out", if (picture.wearDays == 1) "Last day" else "Last ${picture.wearDays} days")
++            Bar("Above 80%", "${percent(picture.above80)} of the time", picture.above80)
++            Bar("Above 40 °C", "${percent(picture.hot)} of the time", picture.hot)
++            Bar("Below 20%", "${percent(picture.below20)} of the time", picture.below20)
++            Small("Less is better for all three.", Modifier.padding(top = 4.dp))
++        }
++}
++
++// ---- pieces
++
++@Composable
++private fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
++    Column(
++        modifier
++            .fillMaxWidth()
++            .clip(RoundedCornerShape(22.dp))
++            .background(MaterialTheme.colorScheme.surfaceBright)
++            .padding(16.dp),
++        content = content,
++    )
++}
++
++@Composable
++private fun Pair2(a: @Composable () -> Unit, b: @Composable () -> Unit) {
++    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
++        Box(Modifier.weight(1f)) { a() }
++        Box(Modifier.weight(1f)) { b() }
++    }
++}
++
++@Composable
++private fun Stat(name: String, value: String, unit: String) {
++    Card {
++        Small(name)
++        Row(verticalAlignment = Alignment.Bottom) {
++            Big(value, 24)
++            if (unit.isNotEmpty()) Small(unit, Modifier.padding(start = 5.dp, bottom = 4.dp))
++        }
++    }
++}
++
++@Composable
++private fun Title(text: String, sub: String? = null) {
++    Column(Modifier.padding(bottom = 12.dp)) {
++        Text(text, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
++        if (sub != null) Small(sub)
++    }
++}
++
++@Composable
++private fun Big(text: String, size: Int) =
++    Text(
++        text,
++        fontSize = size.sp,
++        lineHeight = (size + 6).sp,
++        fontWeight = FontWeight.Bold,
++        maxLines = 1,
++        color = MaterialTheme.colorScheme.onSurface,
++    )
++
++@Composable
++private fun Strong(text: String, modifier: Modifier = Modifier) =
++    Text(
++        text,
++        modifier,
++        fontSize = 15.sp,
++        lineHeight = 20.sp,
++        fontWeight = FontWeight.SemiBold,
++        color = MaterialTheme.colorScheme.onSurface,
++    )
++
++@Composable
++private fun Small(text: String, modifier: Modifier = Modifier) =
++    Text(text, modifier, fontSize = 13.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
++
++@Composable
++private fun Waiting(picture: BatteryPicture?) =
++    Small(if (picture == null) "Reading the battery log..." else "Nothing in the battery log yet.")
++
++@Composable
++private fun Bar(name: String, value: String, part: Float) {
++    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
++        Row {
++            Strong(name, Modifier.weight(1f))
++            Small(value)
++        }
++        Box(
++            Modifier.padding(top = 6.dp)
++                .fillMaxWidth(part.coerceIn(0.012f, 1f))
++                .height(8.dp)
++                .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(0.dp, 4.dp, 4.dp, 0.dp))
++        )
++    }
++}
++
++/** One line over one axis. A finger on it reads the nearest point. */
++@Composable
++private fun Chart(
++    xs: List<Float>,
++    ys: List<Float>,
++    top: Float,
++    lines: List<Int>,
++    labels: List<String>,
++    describe: String,
++    read: (Int) -> String,
++    blocks: List<Pair<Float, Float>>? = null,
++    lineName: (Int) -> String = { it.toString() },
++    fill: Boolean = true,
++    height: Dp = 122.dp,
++) {
++    val accent = MaterialTheme.colorScheme.primary
++    val ink = MaterialTheme.colorScheme.onSurface
++    val soft = MaterialTheme.colorScheme.onSurfaceVariant
++    val paper = MaterialTheme.colorScheme.surfaceBright
++    val measure = rememberTextMeasurer()
++    val small = TextStyle(fontSize = 12.sp, color = soft)
++    val side = measure.measure(lines.maxByOrNull { lineName(it).length }!!.let(lineName), small).size.width
++    var picked by remember(xs) { mutableIntStateOf(-1) }
++    var width by remember { mutableStateOf(1f) }
++    val last = xs.last().coerceAtLeast(1f)
++    fun nearest(x: Float): Int {
++        val want = (x / width).coerceIn(0f, 1f) * last
++        return xs.indices.minByOrNull { kotlin.math.abs(xs[it] - want) } ?: -1
++    }
++    Canvas(
++        Modifier.fillMaxWidth()
++            .height(height + (if (blocks != null) 24.dp else 0.dp) + 20.dp)
++            .semantics { contentDescription = describe }
++            .pointerInput(xs) { detectTapGestures { picked = nearest(it.x) } }
++            .pointerInput(xs) {
++                detectHorizontalDragGestures(onDragStart = { picked = nearest(it.x) }) { change, _ ->
++                    change.consume()
++                    picked = nearest(change.position.x)
++                }
++            }
++    ) {
++        val w = size.width - side - 8.dp.toPx()
++        width = w
++        val pad = 8.dp.toPx()
++        val h = height.toPx() - pad
++        fun px(i: Int) = xs[i] / last * w
++        fun py(v: Float) = pad + (1 - (v / top).coerceIn(0f, 1f)) * h
++        lines.forEach { v ->
++            val y = py(v.toFloat())
++            drawLine(ink.copy(alpha = 0.12f), Offset(0f, y), Offset(w, y), 1.dp.toPx())
++            val t = measure.measure(lineName(v), small)
++            drawText(t, topLeft = Offset(size.width - t.size.width, y - t.size.height / 2f))
++        }
++        val line = Path()
++        xs.indices.forEach { if (it == 0) line.moveTo(px(0), py(ys[0])) else line.lineTo(px(it), py(ys[it])) }
++        if (fill) {
++            val area = Path().apply {
++                addPath(line)
++                lineTo(w, py(0f))
++                lineTo(0f, py(0f))
++                close()
++            }
++            drawPath(area, accent.copy(alpha = 0.13f))
++        }
++        drawPath(line, accent, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
++        var below = height.toPx() + 6.dp.toPx()
++        if (blocks != null) {
++            val tall = 10.dp.toPx()
++            drawRoundRect(ink.copy(alpha = 0.12f), Offset(0f, below + 2.dp.toPx()), Size(w, tall), CornerRadius(4.dp.toPx()))
++            blocks.forEach { (a, b) ->
++                val x = (a / last).coerceIn(0f, 1f) * w
++                val long = ((b / last).coerceIn(0f, 1f) * w - x).coerceAtLeast(2.dp.toPx())
++                drawRoundRect(accent, Offset(x, below + 2.dp.toPx()), Size(long, tall), CornerRadius(2.dp.toPx()))
++            }
++            below += 20.dp.toPx()
++        }
++        labels.forEachIndexed { i, name ->
++            val t = measure.measure(name, small)
++            val x = w * i / (labels.size - 1).coerceAtLeast(1)
++            val left = if (i == 0) 0f else if (i == labels.size - 1) x - t.size.width else x - t.size.width / 2f
++            drawText(t, topLeft = Offset(left, below))
++        }
++        if (picked in xs.indices) {
++            val x = px(picked)
++            val y = py(ys[picked])
++            drawLine(soft, Offset(x, pad), Offset(x, pad + h), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
++            drawCircle(paper, 7.dp.toPx(), Offset(x, y))
++            drawCircle(accent, 5.dp.toPx(), Offset(x, y))
++            val t = measure.measure(read(picked), TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = paper))
++            val bw = t.size.width + 18.dp.toPx()
++            val bh = t.size.height + 8.dp.toPx()
++            val bx = (x - bw / 2).coerceIn(0f, max(0f, w - bw))
++            val by = if (y - bh - 12.dp.toPx() > 0) y - bh - 12.dp.toPx() else y + 12.dp.toPx()
++            drawRoundRect(ink, Offset(bx, by), Size(bw, bh), CornerRadius(8.dp.toPx()))
++            drawText(t, topLeft = Offset(bx + 9.dp.toPx(), by + 4.dp.toPx()))
++        }
++    }
++}
++
++private fun one(v: Float) = "%.1f".format(v)
++
++private fun percent(v: Float) = if (v > 0f && v < 0.01f) "Under 1%" else "${(v * 100).roundToInt()}%"
++
++private fun span(ms: Long): String {
++    val minutes = (ms / 60_000).coerceAtLeast(0)
++    val h = minutes / 60
++    val m = minutes % 60
++    return if (h == 0L) "$m min" else if (m == 0L) "$h h" else "$h h $m min"
++}
+diff --git a/src/com/android/settings/fuelgauge/ax/BatteryPagesHost.kt b/src/com/android/settings/fuelgauge/ax/BatteryPagesHost.kt
+new file mode 100644
+index 00000000000..74180476846
+--- /dev/null
++++ b/src/com/android/settings/fuelgauge/ax/BatteryPagesHost.kt
+@@ -0,0 +1,30 @@
++package com.android.settings.fuelgauge.ax
++
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.setValue
++import androidx.preference.Preference
++import com.android.settings.spa.preference.ComposePreference
++import java.util.WeakHashMap
++import java.util.function.IntConsumer
++
++/** Keeps the picked tab outside the row, so that changing it does not build the charts again. */
++object BatteryPagesHost {
++    private class Tab(first: Int) {
++        var now by mutableIntStateOf(first)
++    }
++
++    private val tabs = WeakHashMap<Preference, Tab>()
++
++    @JvmStatic
++    fun show(preference: Preference?, tab: Int, onTab: IntConsumer) {
++        if (preference !is ComposePreference) return
++        tabs[preference]?.let {
++            it.now = tab
++            return
++        }
++        val state = Tab(tab)
++        tabs[preference] = state
++        preference.setContent { BatteryPages(state.now) { onTab.accept(it) } }
++    }
++}
+diff --git a/src/com/android/settings/fuelgauge/batteryusage/PeriodicJobReceiver.java b/src/com/android/settings/fuelgauge/batteryusage/PeriodicJobReceiver.java
+index 982cf406101..d89df37d39e 100644
+--- a/src/com/android/settings/fuelgauge/batteryusage/PeriodicJobReceiver.java
++++ b/src/com/android/settings/fuelgauge/batteryusage/PeriodicJobReceiver.java
+@@ -57,6 +57,7 @@ public final class PeriodicJobReceiver extends BroadcastReceiver {
+             return;
+         }
+         BatteryUsageLogUtils.writeLog(context, Action.EXECUTE_JOB, "");
++        com.android.settings.fuelgauge.ax.CapacityDiary.note(context);
+         BatteryUsageDataLoader.enqueueWork(context, /* isFullChargeStart= */ false);
+         Log.d(TAG, "refresh periodic job from action=" + action);
+         PeriodicJobManager.getInstance(context).refreshJob(/* fromBoot= */ false);
+diff --git a/src/com/android/settings/fuelgauge/batteryusage/PowerUsageSummary.java b/src/com/android/settings/fuelgauge/batteryusage/PowerUsageSummary.java
+index 735192e78ea..66b54f1d679 100644
+--- a/src/com/android/settings/fuelgauge/batteryusage/PowerUsageSummary.java
++++ b/src/com/android/settings/fuelgauge/batteryusage/PowerUsageSummary.java
+@@ -27,6 +27,7 @@ import android.net.Uri;
+ import android.os.Bundle;
+ import android.os.Handler;
+ import android.os.UserHandle;
++import android.provider.Settings;
+ import android.provider.Settings.Global;
+ import android.provider.Settings.Secure;
+ import android.text.format.DateFormat;
+@@ -144,6 +145,30 @@ public class PowerUsageSummary extends PowerUsageBase
+         updateBatteryTipFlag(icicle);
+         mSleepMode = findPreference("sleep_mode");
+         updateSleepModeSummary();
++        if (icicle != null) mTab = icicle.getInt(KEY_TAB, 0);
++        showTab(mTab);
++        final androidx.preference.SwitchPreferenceCompat live = findPreference("ax_battery_live");
++        if (live != null) {
++            live.setChecked(Settings.System.getInt(getContentResolver(),
++                    Settings.System.BATTERY_INFO_NOTIFICATION, 0) == 1);
++            live.setOnPreferenceChangeListener((p, on) -> Settings.System.putInt(
++                    getContentResolver(), Settings.System.BATTERY_INFO_NOTIFICATION,
++                    (Boolean) on ? 1 : 0));
++        }
++    }
++
++    private static final String KEY_TAB = "ax_tab";
++    private int mTab;
++
++    /** StarkOS: charts for this tab on top, its settings below. */
++    private void showTab(int tab) {
++        mTab = tab;
++        com.android.settings.fuelgauge.ax.BatteryPagesHost.show(findPreference("ax_battery"), tab,
++                picked -> showTab(picked));
++        for (int i = 0; i < 4; i++) {
++            final Preference group = findPreference("ax_battery_tab" + i);
++            if (group != null) group.setVisible(i == tab);
++        }
+     }
+ 
+     @Override
+@@ -323,6 +348,7 @@ public class PowerUsageSummary extends PowerUsageBase
+     @Override
+     public void onSaveInstanceState(Bundle outState) {
+         super.onSaveInstanceState(outState);
++        outState.putInt(KEY_TAB, mTab);
+         mBatteryTipPreferenceController.saveInstanceState(outState);
+     }
+ 
+-- 
+2.43.0
+
