@@ -1,4 +1,4 @@
-From ee878effa32a3ced95f6d7d6203c56a1829ff13d Mon Sep 17 00:00:00 2001
+From 8eb4c5039f7930c852701c569fb60266e761970a Mon Sep 17 00:00:00 2001
 From: StarkOS <build@starkos>
 Date: Thu, 31 Dec 2026 17:58:08 +0000
 Subject: [PATCH] StarkOS v26: Settings: the new Settings
@@ -28,33 +28,34 @@ Subject: [PATCH] StarkOS v26: Settings: the new Settings
  res/values/strings.xml                        |   5 +-
  res/values/strings_ext.xml                    |   6 +-
  res/xml/accessibility_settings.xml            | 239 ++++---
- ...ssibility_vibration_intensity_settings.xml |  73 ++-
+ ...ssibility_vibration_intensity_settings.xml |  73 +-
  res/xml/accounts_and_backup_dashboard.xml     |  71 +-
  res/xml/app_data_usage.xml                    |  14 +-
- res/xml/app_info_settings.xml                 | 144 +++--
+ res/xml/app_info_settings.xml                 | 144 ++--
  res/xml/app_notification_settings.xml         |  20 +-
  res/xml/apps.xml                              | 141 ++--
  res/xml/ax_app_protect.xml                    |  95 +++
  res/xml/ax_buttons.xml                        |  96 +++
  res/xml/ax_display_more.xml                   | 124 ++++
- res/xml/ax_navigation.xml                     | 184 ++++++
- res/xml/ax_nirvana.xml                        |  73 +++
+ res/xml/ax_navigation.xml                     | 184 +++++
+ res/xml/ax_nirvana.xml                        |  73 ++
  res/xml/ax_pixels.xml                         |  54 ++
- res/xml/ax_security.xml                       | 189 ++++++
+ res/xml/ax_quiet.xml                          |  57 ++
+ res/xml/ax_security.xml                       | 189 +++++
  res/xml/ax_system_sounds.xml                  |  89 +++
  res/xml/ax_windows.xml                        |  43 ++
  res/xml/billing_cycle.xml                     |  96 ++-
  res/xml/bluetooth_device_details_fragment.xml |  15 +-
  res/xml/cellular_security.xml                 |  14 +-
- res/xml/configure_notification_settings.xml   | 237 ++++---
+ res/xml/configure_notification_settings.xml   | 237 +++---
  res/xml/connected_devices.xml                 |  53 +-
  res/xml/credman_dashboard_settings.xml        |  10 +-
  res/xml/data_saver.xml                        |  10 +-
  res/xml/data_usage_list.xml                   |  54 +-
  res/xml/date_time_prefs.xml                   |  32 +-
- res/xml/display_settings.xml                  | 269 +++-----
+ res/xml/display_settings.xml                  | 269 +++----
  res/xml/emergency_settings.xml                |  98 ++-
- res/xml/gestures.xml                          | 198 ++++--
+ res/xml/gestures.xml                          | 209 ++++--
  res/xml/language_and_region_settings.xml      |  55 +-
  res/xml/location_settings.xml                 | 128 ++--
  res/xml/mobile_network_settings.xml           | 279 ++++----
@@ -63,21 +64,21 @@ Subject: [PATCH] StarkOS v26: Settings: the new Settings
  res/xml/modes_people_settings.xml             |  32 +-
  res/xml/modes_rule_settings.xml               |  29 +-
  res/xml/modes_rule_settings_expressive.xml    |  29 +-
- res/xml/network_provider_internet.xml         | 145 +++--
+ res/xml/network_provider_internet.xml         | 145 ++--
  res/xml/network_provider_settings.xml         |  89 ++-
  res/xml/other_settings.xml                    |  11 -
  res/xml/power_usage_summary.xml               |   6 +
  res/xml/private_dns_settings.xml              |  64 +-
  res/xml/reset_dashboard_fragment.xml          |   9 +-
- res/xml/screen_lock_settings.xml              | 121 ++--
- res/xml/sound_settings.xml                    | 277 +++-----
- res/xml/special_access.xml                    | 269 ++++----
+ res/xml/screen_lock_settings.xml              | 121 +++-
+ res/xml/sound_settings.xml                    | 277 +++----
+ res/xml/special_access.xml                    | 269 +++----
  res/xml/system_dashboard_fragment.xml         | 163 +++--
  res/xml/tether_prefs.xml                      |   5 +
  res/xml/top_level_settings_expressive.xml     |  14 +-
  res/xml/vpn_app_management.xml                |   3 +
  res/xml/wifi_calling_settings.xml             |  14 +-
- res/xml/wifi_network_details_fragment2.xml    | 209 +++---
+ res/xml/wifi_network_details_fragment2.xml    | 209 ++++--
  res/xml/wifi_tether_settings.xml              |  87 ++-
  src/com/android/settings/DisplaySettings.java |   3 -
  src/com/android/settings/Settings.java        |   8 +-
@@ -88,35 +89,36 @@ Subject: [PATCH] StarkOS v26: Settings: the new Settings
  .../ui/MagnificationScreen.kt                 |   8 +-
  .../accounts/AccountPreferenceController.java |   2 +-
  .../applications/AppDashboardFragment.java    |   7 +
- src/com/android/settings/ax/A11yRows.kt       | 113 ++++
+ src/com/android/settings/ax/A11yRows.kt       | 113 +++
  .../settings/ax/AppProtectFragment.java       |  12 +
  src/com/android/settings/ax/AutoCategory.kt   |  24 +
- src/com/android/settings/ax/DataUse.kt        | 366 +++++++++++
+ src/com/android/settings/ax/DataUse.kt        | 366 ++++++++++
  .../settings/ax/DisplayMoreFragment.java      |  67 ++
  src/com/android/settings/ax/DisplayRows.kt    | 211 ++++++
- src/com/android/settings/ax/Dropdown.kt       | 182 ++++++
+ src/com/android/settings/ax/Dropdown.kt       | 182 +++++
  src/com/android/settings/ax/GestureRows.kt    | 160 +++++
+ src/com/android/settings/ax/MotoRows.kt       |  54 ++
  src/com/android/settings/ax/NavPick.kt        |  95 +++
  .../settings/ax/NavigationFragment.java       |  47 ++
- src/com/android/settings/ax/NotifTop.kt       | 216 +++++++
+ src/com/android/settings/ax/NotifTop.kt       | 216 ++++++
  src/com/android/settings/ax/PowerRows.kt      | 284 ++++++++
- src/com/android/settings/ax/SafetyRows.kt     |  73 +++
- src/com/android/settings/ax/Scenes.kt         | 608 +++++++++++++++++-
+ src/com/android/settings/ax/SafetyRows.kt     |  73 ++
+ src/com/android/settings/ax/Scenes.kt         | 673 +++++++++++++++++-
  .../android/settings/ax/SecurityFragment.java |  48 ++
- src/com/android/settings/ax/SecurityRows.kt   | 148 +++++
+ src/com/android/settings/ax/SecurityRows.kt   | 148 ++++
  src/com/android/settings/ax/TetherSwitch.kt   |  95 +++
- src/com/android/settings/ax/Tops.kt           | 322 +++++++++-
- src/com/android/settings/ax/WhileOff.kt       |  36 ++
- src/com/android/settings/ax/WhileOn.kt        |  36 ++
+ src/com/android/settings/ax/Tops.kt           | 322 ++++++++-
+ src/com/android/settings/ax/WhileOff.kt       |  36 +
+ src/com/android/settings/ax/WhileOn.kt        |  36 +
  .../AccountsAndBackupDashboardFragment.kt     |  22 +
  .../backup/AccountsAndBackupScreen.kt         |  18 +-
  ...toothDetailsAudioDeviceTypeController.java |   2 +-
- .../BluetoothDetailsConfigurableFragment.kt   | 114 ++--
+ .../BluetoothDetailsConfigurableFragment.kt   | 114 ++-
  .../BluetoothDeviceDetailsFragment.java       |   9 +
  .../ConnectedDeviceDashboardFragment.java     |   8 +-
  .../ConnectedDeviceGroupController.java       |  23 +
  ...lyConnectedDevicePreferenceController.java |  25 +-
- .../core/gateway/SettingsGateway.java         |   7 +
+ .../core/gateway/SettingsGateway.java         |   8 +
  .../datausage/AppDataUsagePreference.java     |   6 +-
  .../AppDataUsageSummaryController.kt          |  21 +-
  .../datausage/BillingCycleSettings.java       |  45 +-
@@ -132,7 +134,7 @@ Subject: [PATCH] StarkOS v26: Settings: the new Settings
  .../language/LanguageAndRegionSettings.java   |   2 +-
  .../settings/location/LocationSettings.java   |   4 +-
  .../settings/network/NetworkProviderScreen.kt |   8 +-
- .../network/NetworkProviderSettings.java      |  77 ++-
+ .../network/NetworkProviderSettings.java      |  77 +-
  .../settings/network/PrivateDnsSettings.java  |  86 +++
  .../settings/network/apn/ApnSettings.java     |  35 +-
  .../MobileDataPreferenceController.java       |   4 +-
@@ -144,7 +146,7 @@ Subject: [PATCH] StarkOS v26: Settings: the new Settings
  .../notification/SystemSoundsFragment.java    |  99 +++
  .../notification/modes/ZenModeFragment.java   |  10 +-
  .../modes/ZenModePeopleFragment.java          |  12 +-
- .../modes/ZenModesListItemPreference.java     |  38 ++
+ .../modes/ZenModesListItemPreference.java     |  38 +
  .../regionalpreferences/RegionValue.kt        |  35 +
  ...SafetyCenterEntryPreferenceController.java |  10 +
  .../screenlock/ScreenLockSettings.java        |   7 +-
@@ -162,7 +164,7 @@ Subject: [PATCH] StarkOS v26: Settings: the new Settings
  .../calling/WifiCallingSettingsForSub.java    |   4 +-
  .../details/WifiNetworkDetailsFragment.java   |  11 +-
  .../WifiDetailPreferenceController2.java      |  85 +++
- 158 files changed, 7630 insertions(+), 2115 deletions(-)
+ 160 files changed, 7818 insertions(+), 2115 deletions(-)
  create mode 100644 res/color-v36/settingslib_text_color_secondary.xml
  create mode 100644 res/color/ax_dropdown_text.xml
  create mode 100644 res/drawable/ax_clock.xml
@@ -185,6 +187,7 @@ Subject: [PATCH] StarkOS v26: Settings: the new Settings
  create mode 100644 res/xml/ax_navigation.xml
  create mode 100644 res/xml/ax_nirvana.xml
  create mode 100644 res/xml/ax_pixels.xml
+ create mode 100644 res/xml/ax_quiet.xml
  create mode 100644 res/xml/ax_security.xml
  create mode 100644 res/xml/ax_system_sounds.xml
  create mode 100644 res/xml/ax_windows.xml
@@ -196,6 +199,7 @@ Subject: [PATCH] StarkOS v26: Settings: the new Settings
  create mode 100644 src/com/android/settings/ax/DisplayRows.kt
  create mode 100644 src/com/android/settings/ax/Dropdown.kt
  create mode 100644 src/com/android/settings/ax/GestureRows.kt
+ create mode 100644 src/com/android/settings/ax/MotoRows.kt
  create mode 100644 src/com/android/settings/ax/NavPick.kt
  create mode 100644 src/com/android/settings/ax/NavigationFragment.java
  create mode 100644 src/com/android/settings/ax/NotifTop.kt
@@ -2466,6 +2470,69 @@ index 00000000000..b317ba00029
 +        settings:searchable="false" />
 +
 +</PreferenceScreen>
+diff --git a/res/xml/ax_quiet.xml b/res/xml/ax_quiet.xml
+new file mode 100644
+index 00000000000..67a069474cf
+--- /dev/null
++++ b/res/xml/ax_quiet.xml
+@@ -0,0 +1,57 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- StarkOS v26 -->
++<PreferenceScreen
++    xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:settings="http://schemas.android.com/apk/res-auto"
++    android:key="ax_quiet_screen"
++    android:title="Quiet with a gesture">
++
++    <com.android.settings.ax.AutoCategory
++        android:key="ax_q0"
++        android:order="10"
++        android:title="Flip">
++
++        <com.android.settings.ax.ScenePreference
++            android:key="ax_scene_flip"
++            settings:searchable="false" />
++
++        <com.android.settings.ax.MotoSwitch
++            android:key="ax_moto_gesture_flip_to_mute"
++            android:title="Flip for Do Not Disturb"
++            android:summary="On while the phone lies on its screen" />
++
++    </com.android.settings.ax.AutoCategory>
++
++    <com.android.settings.ax.AutoCategory
++        android:key="ax_q1"
++        android:order="20"
++        android:title="Pick up">
++
++        <com.android.settings.ax.ScenePreference
++            android:key="ax_scene_lift"
++            settings:searchable="false" />
++
++        <com.android.settings.ax.MotoSwitch
++            android:key="ax_moto_gesture_lift_to_silence"
++            android:title="Pick up to stop ringing"
++            android:summary="The call goes on, only the sound stops" />
++
++    </com.android.settings.ax.AutoCategory>
++
++    <com.android.settings.ax.AutoCategory
++        android:key="ax_q2"
++        android:order="30"
++        android:title="Wave">
++
++        <com.android.settings.ax.ScenePreference
++            android:key="ax_scene_wave"
++            settings:searchable="false" />
++
++        <com.android.settings.ax.MotoSwitch
++            android:key="ax_moto_gesture_ir_silencer"
++            android:title="Wave to stop ringing"
++            android:summary="Move your hand over the screen" />
++
++    </com.android.settings.ax.AutoCategory>
++
++</PreferenceScreen>
 diff --git a/res/xml/ax_security.xml b/res/xml/ax_security.xml
 new file mode 100644
 index 00000000000..70318afb525
@@ -4103,10 +4170,10 @@ index 453a88598d1..25211f5a81b 100644
 +
  </PreferenceScreen>
 diff --git a/res/xml/gestures.xml b/res/xml/gestures.xml
-index 0b07be92f88..63e41895869 100644
+index 0b07be92f88..d3fe5f8d4a0 100644
 --- a/res/xml/gestures.xml
 +++ b/res/xml/gestures.xml
-@@ -21,25 +21,152 @@
+@@ -21,25 +21,163 @@
      android:key="gesture_settings_screen"
      android:title="@string/gesture_preference_title">
  
@@ -4124,7 +4191,12 @@ index 0b07be92f88..63e41895869 100644
 +            android:key="ax_scene_chop"
 +            settings:searchable="false" />
 +
-+        <Preference
++        <com.android.settings.ax.MotoSwitch
++            android:key="ax_moto_gesture_chop_chop"
++            android:title="Chop twice for the torch"
++            android:summary="Do it again to turn it off" />
++
++        <com.android.settings.ax.MotoOldRow
 +            android:key="ax_moto"
 +            android:title="Chop, flip, pick up and wave"
 +            android:summary="Torch, Do Not Disturb, stop ringing">
@@ -4132,7 +4204,7 @@ index 0b07be92f88..63e41895869 100644
 +                android:action="android.intent.action.MAIN"
 +                android:targetPackage="org.lineageos.settings.device"
 +                android:targetClass="org.lineageos.settings.device.ActionsPreferenceActivity" />
-+        </Preference>
++        </com.android.settings.ax.MotoOldRow>
 +
 +    </com.android.settings.ax.AutoCategory>
 +
@@ -4248,6 +4320,12 @@ index 0b07be92f88..63e41895869 100644
 +        android:fragment="com.android.settings.gestures.PreventRingingGestureSettings"
 +        settings:controller="com.android.settings.gestures.PreventRingingParentPreferenceController" />
 +
++        <com.android.settings.ax.MotoQuietRow
++            android:key="ax_quiet"
++            android:title="Quiet with a gesture"
++            android:summary="Flip, pick up or wave"
++            android:fragment="com.android.settings.ax.QuietPage" />
++
 +        <Preference
 +            android:key="ax_tap_twist"
 +            android:title="Tap, twist and pocket"
@@ -4274,7 +4352,7 @@ index 0b07be92f88..63e41895869 100644
  
      <Preference
          android:key="gesture_double_twist_input_summary"
-@@ -48,18 +175,6 @@
+@@ -48,18 +186,6 @@
          settings:searchable="false"
          settings:controller="com.android.settings.gestures.DoubleTwistPreferenceController" />
  
@@ -4293,7 +4371,7 @@ index 0b07be92f88..63e41895869 100644
  
      <com.android.settingslib.PrimarySwitchPreference
          android:key="gesture_tap"
-@@ -68,12 +183,6 @@
+@@ -68,12 +194,6 @@
          settings:searchable="false"
          settings:controller="com.android.settings.gestures.TapScreenGesturePreferenceController" />
  
@@ -4306,7 +4384,7 @@ index 0b07be92f88..63e41895869 100644
  
      <Preference
          android:key="double_tap"
-@@ -82,6 +191,7 @@
+@@ -82,6 +202,7 @@
          settings:controller="com.android.settings.gestures.DoubleTapAmbientSettingsPreferenceController"
          settings:userRestriction="no_ambient_display" />
  
@@ -4314,7 +4392,7 @@ index 0b07be92f88..63e41895869 100644
      <com.android.settingslib.PrimarySwitchPreference
          android:key="gesture_pick_up_input_summary"
          android:title="@string/ambient_display_pickup_title"
-@@ -89,23 +199,16 @@
+@@ -89,23 +210,16 @@
          settings:searchable="false"
          settings:controller="com.android.settings.gestures.PickupGesturePreferenceController" />
  
@@ -4345,7 +4423,7 @@ index 0b07be92f88..63e41895869 100644
  
      <Preference
          android:key="touchscreen_gesture_settings"
-@@ -117,4 +220,5 @@
+@@ -117,4 +231,5 @@
              android:targetPackage="com.android.touch.gestures"
              android:targetClass="com.android.touch.gestures.TouchscreenGestureSettings" />
      </Preference>
@@ -8830,6 +8908,66 @@ index 00000000000..975148abc35
 +        value = times.minByOrNull { kotlin.math.abs(it - now) }?.toString()
 +    }
 +}
+diff --git a/src/com/android/settings/ax/MotoRows.kt b/src/com/android/settings/ax/MotoRows.kt
+new file mode 100644
+index 00000000000..66a7b81e19b
+--- /dev/null
++++ b/src/com/android/settings/ax/MotoRows.kt
+@@ -0,0 +1,54 @@
++/* StarkOS v26: Motorola's gestures as switches. MotoActions keeps the values, from v26 it has a door for them. */
++package com.android.settings.ax
++
++import android.content.Context
++import android.net.Uri
++import android.os.Bundle
++import android.util.AttributeSet
++import androidx.preference.Preference
++import com.android.settings.R
++
++private val DOOR: Uri = Uri.parse("content://org.lineageos.settings.device.actions")
++
++/** Null when this phone's MotoActions has no door, as before v26. */
++private fun moto(context: Context, name: String, set: Boolean? = null): Boolean? =
++    runCatching {
++            context.contentResolver
++                .call(DOOR, if (set == null) "get" else "set", name, set?.let { Bundle().apply { putBoolean("on", it) } })
++                ?.getBoolean("on")
++        }
++        .getOrNull()
++
++/** The key names the gesture: ax_moto_gesture_chop_chop. */
++class MotoSwitch @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : GestureSwitch(context, attrs) {
++    private val name = key.orEmpty().removePrefix("ax_moto_")
++
++    override fun read() = moto(context, name) ?: true
++
++    override fun write(on: Boolean) {
++        moto(context, name, on)
++    }
++
++    override fun onAttached() {
++        super.onAttached()
++        isVisible = moto(context, name) != null
++    }
++}
++
++/** Only without the door: Motorola's own page. */
++class MotoOldRow @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : Preference(context, attrs) {
++    override fun onAttached() {
++        super.onAttached()
++        isVisible = moto(context, "gesture_chop_chop") == null
++    }
++}
++
++/** Only with the door: flip, pick up and wave on a page of their own. */
++class MotoQuietRow @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : Preference(context, attrs) {
++    override fun onAttached() {
++        super.onAttached()
++        isVisible = moto(context, "gesture_chop_chop") != null
++    }
++}
++
++class QuietPage : PlainPage(R.xml.ax_quiet)
 diff --git a/src/com/android/settings/ax/NavPick.kt b/src/com/android/settings/ax/NavPick.kt
 new file mode 100644
 index 00000000000..0189ff7cb2e
@@ -9576,10 +9714,10 @@ index 00000000000..c5830531283
 +    }
 +}
 diff --git a/src/com/android/settings/ax/Scenes.kt b/src/com/android/settings/ax/Scenes.kt
-index 0ea2ab37955..1ed31301997 100644
+index 0ea2ab37955..7650af0738c 100644
 --- a/src/com/android/settings/ax/Scenes.kt
 +++ b/src/com/android/settings/ax/Scenes.kt
-@@ -57,9 +57,81 @@ import kotlin.math.floor
+@@ -57,9 +57,85 @@ import kotlin.math.floor
  class ScenePreference @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) :
      ComposeGroupSectionPreference(context, attrs) {
      init {
@@ -9635,6 +9773,10 @@ index 0ea2ab37955..1ed31301997 100644
 +                    "accounts" -> android.content.ContentResolver.getMasterSyncAutomatically()
 +                    "sos" -> checked("ax_sos")
 +                    "clock" -> checked("auto_time")
++                    "chop" -> checked("ax_moto_gesture_chop_chop")
++                    "flip" -> checked("ax_moto_gesture_flip_to_mute")
++                    "lift" -> checked("ax_moto_gesture_lift_to_silence")
++                    "wave" -> checked("ax_moto_gesture_ir_silencer")
 +                    "skip" -> checked("volume_button_music_control")
 +                    "pixels" -> checked("smart_pixels_enable")
 +                    "prot_jit" -> checked("ax_block_jit")
@@ -9662,7 +9804,7 @@ index 0ea2ab37955..1ed31301997 100644
      companion object {
          /** For pages that are built in code. */
          @JvmStatic
-@@ -87,11 +159,41 @@ private val words =
+@@ -87,11 +163,44 @@ private val words =
          "hz" to "At a low rate the ball moves in steps, at a high rate it glides",
          "dark" to "The sun sets and the phone turns dark",
          "usb" to "The cable charges the phone, data stays locked",
@@ -9677,6 +9819,9 @@ index 0ea2ab37955..1ed31301997 100644
 +        "ear" to "Sound comes to both ears",
 +        "ear_left" to "Sound comes mostly to the left ear",
 +        "ear_right" to "Sound comes mostly to the right ear",
++        "flip" to "The phone is turned onto its screen and Do Not Disturb turns on",
++        "lift" to "A ringing phone is picked up and stops ringing",
++        "wave" to "A hand moves over a ringing phone and it stops ringing",
 +        "skip" to "Holding a volume button skips to the next song",
 +        "pixels" to "Some of the dots of the screen are switched off",
 +        "prot_jit" to "Code from a web page is stopped before it runs in the app, or gets in if blocking is off",
@@ -9705,7 +9850,7 @@ index 0ea2ab37955..1ed31301997 100644
      val time = remember { Animatable(0f) }
      var plays by remember { mutableIntStateOf(0) }
      val context = androidx.compose.ui.platform.LocalContext.current
-@@ -99,8 +201,8 @@ fun Scene(name: String) {
+@@ -99,8 +208,8 @@ fun Scene(name: String) {
      val speed = remember {
          android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
      }
@@ -9716,7 +9861,7 @@ index 0ea2ab37955..1ed31301997 100644
          time.snapTo(0f)
          time.animateTo(1f, tween(length, delayMillis = 250, easing = LinearEasing))
      }
-@@ -128,6 +230,33 @@ fun Scene(name: String) {
+@@ -128,6 +237,36 @@ fun Scene(name: String) {
                  "dark" -> dark(t, paints)
                  "usb" -> usb(t, paints)
                  "pause" -> pause(t, paints)
@@ -9736,7 +9881,10 @@ index 0ea2ab37955..1ed31301997 100644
 +                "pixels" -> pixels(t, paints, on)
 +                "prot_jit", "prot_memory", "prot_storage", "prot_debug" -> protect(t, paints, on, name, measure, k)
 +                "hello" -> hello(t, paints, measure, k)
-+                "chop" -> chop(t, paints)
++                "chop" -> chop(if (on) t else 0f, paints)
++                "flip" -> flip(t, paints, on)
++                "lift" -> lift(t, paints, on)
++                "wave" -> wave(t, paints, on)
 +                "twice" -> twice(t, paints, on)
 +                "three" -> three(t, paints, on)
 +                "onehand" -> oneHand(t, paints, on)
@@ -9750,7 +9898,7 @@ index 0ea2ab37955..1ed31301997 100644
              }
          }
      }
-@@ -294,3 +423,474 @@ private fun DrawScope.pause(t: Float, p: Paints) {
+@@ -294,3 +433,529 @@ private fun DrawScope.pause(t: Float, p: Paints) {
      drawLine(p.ink.copy(alpha = rest), Offset(285f, 80f), Offset(285f, 96f), 4f, StrokeCap.Round)
      drawLine(p.ink.copy(alpha = rest), Offset(295f, 80f), Offset(295f, 96f), 4f, StrokeCap.Round)
  }
@@ -10223,6 +10371,61 @@ index 0ea2ab37955..1ed31301997 100644
 +        val first = if ((i + j) % 4 == 0) 1 - shift else 0f
 +        val then = if ((i + j) % 4 == 2) shift else 0f
 +        drawCircle(p.accent.copy(alpha = 1 - .88f * off * (first + then)), 5f, Offset(115f + i * 16, 34f + j * 18))
++    }
++}
++
++/** Short lines on both sides while it rings. */
++private fun DrawScope.ringing(t: Float, p: Paints, until: Float) {
++    if (t >= until && until < 1f) return
++    val a = if ((t * 24).toInt() % 2 == 0) 1f else .2f
++    for (side in listOf(-1f, 1f)) for ((y, dx, dy) in listOf(Triple(44f, 16f, -9f), Triple(74f, 20f, 0f), Triple(104f, 16f, 9f)))
++        drawLine(p.ink.copy(alpha = a), Offset(171f + side * 46f, y), Offset(171f + side * (46f + dx), y + dy), 5f, StrokeCap.Round)
++}
++
++private fun DrawScope.call(p: Paints) {
++    drawCircle(p.accent, 12f, Offset(171f, 58f))
++    drawCircle(Color(0xFFD9573F), 7f, Offset(159f, 112f))
++    drawCircle(Color(0xFF22875A), 7f, Offset(183f, 112f))
++}
++
++private fun DrawScope.flip(t: Float, p: Paints, on: Boolean) {
++    val away = if (on) step(t, .14f, .26f) - step(t, .86f, .96f) else 0f
++    val back = if (on) step(t, .26f, .38f) - step(t, .74f, .86f) else 0f
++    if (away < 1f) scale(1 - away, 1f, Offset(171f, 79f)) {
++        phone(p.card, p)
++        page(p, 140f)
++    }
++    if (back > 0f) scale(back, 1f, Offset(171f, 79f)) {
++        box(140f, 18f, 62f, 122f, 13f, p.ink)
++        box(148f, 27f, 24f, 24f, 7f, p.card)
++        drawCircle(p.accent, 6f, Offset(160f, 39f))
++    }
++    val dnd = if (on) step(t, .38f, .44f) - step(t, .74f, .8f) else 0f
++    drawCircle(Color(0xFFC0397B).copy(alpha = dnd), 24f, Offset(262f, 79f))
++    drawLine(Color.White.copy(alpha = dnd), Offset(251f, 79f), Offset(273f, 79f), 6f, StrokeCap.Round)
++}
++
++private fun DrawScope.lift(t: Float, p: Paints, on: Boolean) {
++    drawLine(p.ink.copy(alpha = .5f), Offset(70f, 150f), Offset(272f, 150f), 5f, StrokeCap.Round)
++    val up = if (on) step(t, .22f, .36f) - step(t, .86f, .96f) else 0f
++    translate(0f, 4f - 14f * up) {
++        rotate(4f * up, Offset(171f, 79f)) {
++            ringing(t, p, if (on) .34f else 1f)
++            phone(p.card, p)
++            call(p)
++        }
++    }
++}
++
++private fun DrawScope.wave(t: Float, p: Paints, on: Boolean) {
++    ringing(t, p, if (on) .34f else 1f)
++    phone(p.card, p)
++    call(p)
++    if (!on) return
++    val x = -120f + 230f * step(t, .1f, .4f) + 260f * step(t, .4f, .68f)
++    translate(x, 0f) {
++        drawLine(p.accent, Offset(22f, 74f), Offset(60f, 74f), 22f, StrokeCap.Round)
++        for ((y, to) in listOf(62f to 96f, 73f to 102f, 84f to 96f)) drawLine(p.accent, Offset(62f, y), Offset(to, y), 9f, StrokeCap.Round)
 +    }
 +}
 diff --git a/src/com/android/settings/ax/SecurityFragment.java b/src/com/android/settings/ax/SecurityFragment.java
@@ -11391,10 +11594,10 @@ index 0b9ccd6f1b7..d9f88140db2 100644
          });
      }
 diff --git a/src/com/android/settings/core/gateway/SettingsGateway.java b/src/com/android/settings/core/gateway/SettingsGateway.java
-index ba003ebdda5..59ea729be9f 100644
+index ba003ebdda5..4f62cf7a2e7 100644
 --- a/src/com/android/settings/core/gateway/SettingsGateway.java
 +++ b/src/com/android/settings/core/gateway/SettingsGateway.java
-@@ -240,7 +240,14 @@ public class SettingsGateway {
+@@ -240,7 +240,15 @@ public class SettingsGateway {
       * security exception if the fragment it needs to display is not in this list.
       */
      public static final String[] ENTRY_FRAGMENTS = {
@@ -11405,6 +11608,7 @@ index ba003ebdda5..59ea729be9f 100644
 +            com.android.settings.ax.WindowsPage.class.getName(),
 +            com.android.settings.ax.NirvanaPage.class.getName(),
 +            com.android.settings.ax.PixelsPage.class.getName(),
++            com.android.settings.ax.QuietPage.class.getName(),
 +            com.android.settings.notification.SystemSoundsFragment.class.getName(),
              com.android.settings.applications.AppManagePlayIntegrityApiFragment.class.getName(),
              com.android.settings.applications.AppClipboardReadFragment.class.getName(),

@@ -1,0 +1,119 @@
+From 052fd13732b6fe010a5fbc3190040ec2544bb267 Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Thu, 31 Dec 2026 18:15:01 +0000
+Subject: [PATCH] StarkOS v26: MotoActions: Settings can set the gestures
+
+---
+ packages/MotoActions/AndroidManifest.xml      |  6 +++
+ .../settings/device/ActionsProvider.kt        | 48 +++++++++++++++++++
+ .../settings/device/MotoActionsService.kt     |  8 +++-
+ 3 files changed, 60 insertions(+), 2 deletions(-)
+ create mode 100644 packages/MotoActions/src/org/lineageos/settings/device/ActionsProvider.kt
+
+diff --git a/packages/MotoActions/AndroidManifest.xml b/packages/MotoActions/AndroidManifest.xml
+index 38280d6..0f3b24e 100644
+--- a/packages/MotoActions/AndroidManifest.xml
++++ b/packages/MotoActions/AndroidManifest.xml
+@@ -38,6 +38,12 @@
+             android:exported="false"
+             android:permission="MotoActionsService" />
+ 
++        <!-- StarkOS: the switches on the Gestures page of Settings -->
++        <provider
++            android:name=".ActionsProvider"
++            android:authorities="org.lineageos.settings.device.actions"
++            android:exported="false" />
++
+         <activity
+             android:name=".DozePreferenceActivity"
+             android:exported="false"
+diff --git a/packages/MotoActions/src/org/lineageos/settings/device/ActionsProvider.kt b/packages/MotoActions/src/org/lineageos/settings/device/ActionsProvider.kt
+new file mode 100644
+index 0000000..1b68938
+--- /dev/null
++++ b/packages/MotoActions/src/org/lineageos/settings/device/ActionsProvider.kt
+@@ -0,0 +1,48 @@
++/*
++ * SPDX-FileCopyrightText: StarkOS
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package org.lineageos.settings.device
++
++import android.content.ContentProvider
++import android.content.ContentValues
++import android.net.Uri
++import android.os.Binder
++import android.os.Bundle
++import android.os.Process
++import androidx.preference.PreferenceManager
++
++/** Lets Settings read and set the four gestures. Written in this process, so the running gestures hear of it at once. */
++class ActionsProvider : ContentProvider() {
++    override fun onCreate() = true
++
++    override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
++        if (Binder.getCallingUid() != Process.SYSTEM_UID) throw SecurityException("system only")
++        val fallback = GESTURES[arg] ?: return null
++        val prefs = PreferenceManager.getDefaultSharedPreferences(context!!)
++        if (method == "set") prefs.edit().putBoolean(arg, extras?.getBoolean("on") ?: return null).apply()
++        return Bundle().apply { putBoolean("on", prefs.getBoolean(arg, fallback)) }
++    }
++
++    override fun query(uri: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?) = null
++
++    override fun getType(uri: Uri) = null
++
++    override fun insert(uri: Uri, values: ContentValues?) = null
++
++    override fun delete(uri: Uri, s: String?, a: Array<String>?) = 0
++
++    override fun update(uri: Uri, values: ContentValues?, s: String?, a: Array<String>?) = 0
++
++    private companion object {
++        // With the defaults of actions_panel.xml
++        val GESTURES =
++            mapOf(
++                MotoActionsSettings.GESTURE_CHOP_CHOP_KEY to true,
++                MotoActionsSettings.GESTURE_IR_SILENCER_KEY to false,
++                MotoActionsSettings.GESTURE_FLIP_TO_MUTE_KEY to false,
++                MotoActionsSettings.GESTURE_LIFT_TO_SILENCE_KEY to false,
++            )
++    }
++}
+diff --git a/packages/MotoActions/src/org/lineageos/settings/device/MotoActionsService.kt b/packages/MotoActions/src/org/lineageos/settings/device/MotoActionsService.kt
+index df24848..160ebc7 100644
+--- a/packages/MotoActions/src/org/lineageos/settings/device/MotoActionsService.kt
++++ b/packages/MotoActions/src/org/lineageos/settings/device/MotoActionsService.kt
+@@ -27,6 +27,9 @@ class MotoActionsService : Service() {
+ 
+     private lateinit var dozePulse: DozePulse
+ 
++    // Kept here, because SharedPreferences alone would let it go
++    private var prefListener: OnSharedPreferenceChangeListener? = null
++
+     private val updatedStateNotifiers = mutableListOf<UpdatedStateNotifier>()
+ 
+     override fun onCreate() {
+@@ -34,7 +37,7 @@ class MotoActionsService : Service() {
+ 
+         val sharedPrefs: SharedPreferences =
+             PreferenceManager.getDefaultSharedPreferences(this).apply {
+-                val prefListener = OnSharedPreferenceChangeListener { _, key ->
++                val listener = OnSharedPreferenceChangeListener { _, key ->
+                     when (key) {
+                         MotoActionsSettings.GESTURE_CHOP_CHOP_KEY,
+                         MotoActionsSettings.GESTURE_IR_WAKEUP_KEY,
+@@ -45,7 +48,8 @@ class MotoActionsService : Service() {
+                         MotoActionsSettings.GESTURE_LIFT_TO_SILENCE_KEY -> updateState()
+                     }
+                 }
+-                registerOnSharedPreferenceChangeListener(prefListener)
++                prefListener = listener
++                registerOnSharedPreferenceChangeListener(listener)
+             }
+         val sensorHelper = SensorHelper(this)
+ 
+-- 
+2.43.0
+
