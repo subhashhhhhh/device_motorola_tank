@@ -1,0 +1,566 @@
+From c82cbcb358d3f8a48ddea4b0fdd1bb7a5a0669b4 Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Thu, 31 Dec 2026 06:39:06 +0000
+Subject: [PATCH] StarkOS v25: Settings: Fingerprint setup with a print that
+ fills up, and a name at the end
+
+---
+ res/raw/ax_print.txt                          |  35 ++
+ res/values/ax_ids.xml                         |   4 +
+ res/values/ax_strings.xml                     |  10 +
+ .../FingerprintEnrollEnrolling.java           |  37 ++
+ .../fingerprint/FingerprintEnrollFinish.java  |  30 ++
+ .../fingerprint/UdfpsEnrollView.java          |   9 +
+ .../biometrics/fingerprint/ax/PrintView.kt    | 345 ++++++++++++++++++
+ 7 files changed, 470 insertions(+)
+ create mode 100644 res/raw/ax_print.txt
+ create mode 100644 res/values/ax_ids.xml
+ create mode 100644 src/com/android/settings/biometrics/fingerprint/ax/PrintView.kt
+
+diff --git a/res/raw/ax_print.txt b/res/raw/ax_print.txt
+new file mode 100644
+index 00000000000..2daeee12ff4
+--- /dev/null
++++ b/res/raw/ax_print.txt
+@@ -0,0 +1,35 @@
++121.1 157.8 121.5 153.8 122.1 149.8 122.6 145.8 123.1 141.8 123.7 137.8 124.1 133.8 125.8 128.3 129.0 125.0 133.0 124.0 138.2 129.3 138.0 133.5 137.5 137.5 137.0 141.5 136.5 145.5 136.0 149.5 135.5 153.5 135.1 157.5
++108.5 186.4 108.3 182.4 108.0 178.4 107.8 174.4 107.5 170.4 107.3 166.4 107.2 162.4 107.1 158.4 107.1 154.4 107.1 150.4 107.3 146.4 107.6 142.4 107.9 138.4 108.3 134.4 109.0 130.0 109.6 127.7
++116.9 115.0 120.4 111.8 124.3 109.3 128.3 107.6 132.3 107.0 138.3 107.8 144.7 112.3 147.1 115.8 148.7 119.8 149.6 124.2 149.8 128.8 149.3 133.1 148.9 137.1 148.6 141.1 148.3 145.1 148.2 149.1 148.2 151.1
++156.6 107.8 158.4 111.6 159.9 115.6 161.1 119.9 161.9 124.3 162.5 128.8 162.6 133.4 162.7 137.4 162.8 141.4 163.0 145.4 163.2 149.4 163.5 153.4 163.7 157.4 164.0 161.4 164.2 165.4 164.3 169.4 164.4 173.4 164.4 177.4 164.3 181.4 164.2 185.4
++95.4 184.9 95.7 180.9 95.9 176.9 96.0 172.9 96.0 168.9 95.9 164.9 95.8 160.9 95.6 156.9 95.4 152.9 95.2 148.9 95.0 144.9 94.8 140.9 94.7 136.9 94.6 132.9 94.9 127.3 95.8 122.7 97.2 118.2 99.1 113.9 101.5 109.7 104.3 105.9 107.5 102.3 110.9 99.2 114.6 96.5 118.5 94.4 122.4 92.8 126.4 91.9 130.5 91.5 138.7 92.6 145.8 95.9 148.9 98.3
++139.1 78.3 146.5 80.5 153.2 83.9 159.3 88.2 164.5 93.7 169.0 100.2 171.0 103.8 172.8 107.6 174.3 111.7 175.7 115.8 176.8 120.2 177.6 124.6 178.1 129.1 178.3 133.4 178.4 137.4 178.5 141.4 178.5 145.4 178.4 149.4 178.3 153.4 178.0 157.4 177.8 161.4 177.4 165.4 177.0 169.4 176.6 173.4 176.2 177.4 175.8 181.4 175.7 183.4
++134.3 169.5 134.2 173.5 134.2 177.5 134.4 181.5 134.6 185.5 134.9 189.5 135.2 193.5 135.6 197.5 136.1 201.5 136.5 205.5 136.9 209.5 137.3 213.5 137.6 217.5 137.9 221.5 138.1 225.5 138.3 229.5 138.3 233.5 138.3 237.5 138.3 241.5 138.2 245.5 138.0 249.5 137.9 253.5 137.8 257.5
++148.5 163.1 148.8 167.1 149.1 171.1 149.4 175.1 149.8 179.1 150.1 183.1 150.4 187.1 150.7 191.1 150.8 195.1 151.0 199.1 151.0 203.1 151.0 207.1 150.9 211.1 150.8 215.1 150.6 219.1 150.4 223.1 150.1 227.1 149.9 231.1 149.8 235.1 149.7 237.1
++119.5 259.8 119.8 255.8 120.2 251.8 120.6 247.8 121.0 243.8 121.3 239.8 121.5 235.8 121.7 231.8 121.8 227.8 121.8 223.8 121.7 219.8 121.6 215.8 121.4 211.8 121.1 207.8 120.8 203.8 120.5 199.8 120.3 195.8 120.0 191.8 119.8 187.8 119.7 183.8 119.7 179.8 119.7 175.8 119.9 171.8 120.0 169.8
++81.4 171.5 81.9 167.5 82.3 163.5 82.7 159.5 83.0 155.5 83.2 151.5 83.4 147.5 83.4 143.5 83.4 139.5 83.4 135.5 83.2 131.5 83.2 126.9 83.5 122.3 84.1 117.8 85.1 113.4 86.4 109.0 88.2 104.8 90.3 100.8 92.7 96.9 95.5 93.4 98.5 90.1 101.8 87.1 105.3 84.5 109.0 82.3 112.8 80.5 116.7 79.1 120.6 78.1
++192.1 135.2 191.7 139.2 191.2 143.2 190.7 147.2 190.2 151.2 189.7 155.2 189.3 159.2 188.9 163.2 188.6 167.2 188.4 171.2 188.2 175.2 188.2 179.2 188.3 183.2 188.4 187.2 188.7 191.2
++104.9 254.4 104.9 250.4 105.1 246.4 105.4 242.4 105.7 238.4 106.1 234.4 106.5 230.4 106.9 226.4 107.3 222.4 107.7 218.4 108.1 214.4 108.4 210.4 108.6 206.4 108.7 202.4 108.8 198.4
++202.4 100.0 203.5 104.3 204.2 108.6 204.8 113.0 205.0 117.5 205.0 122.0 204.7 126.6 204.3 131.1 203.7 135.4 203.2 139.4 202.8 143.4 202.5 147.4 202.2 151.4 202.1 155.4 202.1 159.4
++163.5 197.4 163.1 201.4 162.8 205.4 162.5 209.4 162.3 213.4 162.1 217.4 162.0 221.4 162.0 225.4 162.0 229.4 162.2 233.4 162.5 237.4 162.8 241.4 163.3 245.4 163.8 249.4 164.4 253.4
++95.7 73.9 99.1 71.6 102.6 69.5 106.3 67.8 110.1 66.3 114.0 65.1 118.0 64.2 121.9 63.5 125.9 63.0 131.9 62.6 139.1 62.8 146.7 63.6 153.9 65.5 160.7 68.4 167.1 72.6 172.9 77.9 175.6 81.0 178.2 84.3 180.6 87.9 182.9 91.7 185.0 95.7 187.0 99.8 188.6 104.1 190.1 108.5 191.2 113.0 192.0 117.5 192.5 122.1
++92.7 252.9 92.3 248.9 92.0 244.9 91.8 240.9 91.6 236.9 91.5 232.9 91.5 228.9 91.7 224.9 91.9 220.9 92.1 216.9 92.5 212.9 92.9 208.9 93.3 204.9 93.8 200.9 94.3 196.9
++54.7 132.8 55.3 128.5 56.2 123.9 57.2 119.4 58.5 114.9 59.8 110.4 61.3 105.9 62.9 101.6 64.6 97.3 66.4 93.1 68.3 89.1 70.3 85.1 72.4 81.4 74.7 77.8 77.1 74.4
++68.8 146.1 69.3 142.1 69.8 138.1 70.2 134.1 70.7 128.8 71.2 124.2 71.9 119.6 72.7 115.1 73.7 110.6 74.9 106.2 76.3 101.8 77.8 97.7 79.7 93.6 81.7 89.8 84.0 86.1 86.6 82.7
++53.5 222.8 53.9 218.8 54.2 214.8 54.4 210.8 54.6 206.8 54.6 202.8 54.6 198.8 54.6 194.8 54.4 190.8 54.2 186.8 54.0 182.8 53.7 178.8 53.4 174.8 53.2 170.8 53.0 166.8 52.9 162.8 52.9 158.8 52.9 154.8 53.0 150.8 53.3 146.8 53.4 144.8
++174.9 195.4 174.8 199.4 174.8 203.4 175.0 207.4 175.2 211.4 175.5 215.4 175.9 219.4 176.4 223.4 176.9 227.4 177.4 231.4 177.9 235.4 178.5 239.4 178.7 241.4
++67.5 238.1 67.7 234.1 67.7 230.1 67.7 226.1 67.6 222.1 67.4 218.1 67.2 214.1 67.0 210.1 66.7 206.1 66.4 202.1 66.1 198.1 65.9 194.1 65.7 190.1 65.6 186.1 65.5 182.1 65.6 178.1 65.8 174.1 66.0 170.1 66.3 166.1 66.7 162.1 67.2 158.1
++86.7 64.1 93.1 59.4 100.1 55.5 103.7 53.8 107.4 52.3 111.2 50.9 115.1 49.7 119.0 48.6 122.9 47.7 126.9 46.9 132.8 46.0 140.6 45.7 148.3 46.1 155.8 47.6 162.9 50.4 169.7 54.4 173.0 56.9 176.2 59.6 179.4 62.5 182.4 65.6 185.3 68.9 188.0 72.4 190.7 76.0 193.1 79.7 195.4 83.6 197.5 87.5
++39.1 209.6 39.6 205.6 40.0 201.6 40.4 197.6 40.8 193.6 41.2 189.6 41.5 185.6 41.7 181.6 41.8 177.6 41.8 173.6 41.8 169.6 41.7 165.6 41.5 161.6 41.3 157.6 41.2 155.6
++80.6 243.5 80.4 239.5 80.1 235.5 79.7 231.5 79.4 227.5 79.1 223.5 78.8 219.5 78.6 215.5 78.5 211.5 78.4 207.5 78.5 203.5 78.6 199.5 78.8 195.5 79.1 191.5 79.5 187.5 79.9 183.5
++202.5 171.4 202.8 175.4 203.1 179.4 203.5 183.4 203.9 187.4 204.2 191.4 204.5 195.4 204.8 199.4 205.0 203.4 205.1 207.4 205.1 211.4 205.1 215.4 205.0 219.4 204.9 223.4
++70.4 62.8 73.1 59.8 76.0 56.9 78.9 54.1 83.5 50.3 88.4 46.7 91.7 44.5 95.2 42.4 98.7 40.5 102.4 38.6 106.1 36.8 109.8 35.2 113.7 33.7 117.5 32.3 121.4 31.1 125.4 30.1 129.3 29.4 140.0 28.7 147.8 29.2 155.5 30.8 161.1 32.8 164.8 34.4 166.7 35.3
++40.6 143.6 40.5 139.6 40.4 135.6 40.4 131.6 40.7 126.0 41.3 121.5 42.1 116.9 43.2 112.4 44.6 107.9 46.2 103.4 48.0 99.1 49.9 94.8 52.0 90.5 54.2 86.4 56.5 82.4 58.9 78.5 61.3 74.8 62.6 72.9
++177.3 41.7 180.7 44.1 184.0 46.7 187.2 49.4 190.3 52.2 193.4 55.0 196.2 58.0 199.0 61.1 201.6 64.3 204.0 67.6 206.2 71.0 208.2 74.5 209.9 78.2 211.5 81.9 212.8 85.8 213.9 89.8 214.7 93.8 215.4 98.0 215.9 102.2 216.2 106.6 216.4 110.9 216.5 115.4 216.6 119.9 216.6 124.4 216.5 129.0 216.4 133.3 216.4 135.3
++26.4 182.6 26.9 178.6 27.4 174.6 27.8 170.6 28.2 166.6 28.6 162.6 28.9 158.6 29.1 154.6 29.2 150.6 29.2 146.6 29.2 142.6 29.1 138.6 29.0 134.6 28.8 130.6 28.7 126.0 28.7 121.5 28.9 117.0
++189.8 203.2 190.3 207.2 190.7 211.2 191.2 215.2 191.6 219.2 191.9 223.2
++100.7 22.5 104.4 20.6 108.2 18.9 111.9 17.3 115.8 16.0 119.6 14.9 127.4 13.4 135.3 13.0 146.8 13.7 154.6 15.3 162.3 17.6 166.1 18.9 171.6 21.1 178.9 24.4 185.8 28.0 192.5 32.0 198.8 36.4 204.5 41.5 209.7 47.1
++31.1 103.5 32.3 99.1 33.8 94.8 35.5 90.5 37.4 86.3 39.6 82.2 41.9 78.2 44.4 74.3 47.0 70.5 49.7 66.9 52.5 63.3 55.3 59.8 58.2 56.5 61.2 53.3 64.2 50.2 67.2 47.2 70.3 44.4 73.5 41.6 76.7 38.9 79.9 36.3 83.2 33.8 86.6 31.3 90.0 29.0
++232.3 143.4 232.3 147.4 232.3 151.4 232.2 155.4 232.1 159.4 231.9 163.4 231.6 167.4
++216.8 147.3 217.0 151.3 217.3 155.3 217.6 159.3 217.8 163.3 218.1 167.3 218.2 171.3 218.3 175.3 218.4 179.3 218.3 183.3 218.2 187.3 218.1 191.3 217.8 195.3 217.6 199.3 217.3 203.3 217.0 207.3 216.8 209.3
++219.7 64.0 221.1 67.8 222.4 71.8 223.5 75.8 224.5 79.9 225.4 84.2 226.3 88.5 227.0 92.8 227.8 97.3 228.4 101.7 229.1 106.3 229.7 110.8 230.3 115.4 230.9 119.9 231.3 124.5 231.7 129.1 231.8 131.4
+diff --git a/res/values/ax_ids.xml b/res/values/ax_ids.xml
+new file mode 100644
+index 00000000000..2e543b215e7
+--- /dev/null
++++ b/res/values/ax_ids.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <item type="id" name="ax_finger_name" />
++</resources>
+diff --git a/res/values/ax_strings.xml b/res/values/ax_strings.xml
+index 4fef25c4b6b..394fffa1acb 100644
+--- a/res/values/ax_strings.xml
++++ b/res/values/ax_strings.xml
+@@ -3,4 +3,14 @@
+ <resources>
+     <string name="ax_personalise_title">Personalise</string>
+     <string name="ax_personalise_summary">Lock screen, home, icons and font</string>
++    <string name="ax_finger_place">Place your finger</string>
++    <string name="ax_finger_place_sum">Hold it on the sensor below until it buzzes, then lift. Repeat until the print is full.</string>
++    <string name="ax_finger_again_sum">Move your finger a little each time.</string>
++    <string name="ax_finger_tip">Now the tip</string>
++    <string name="ax_finger_tip_sum">Touch the sensor with the tip of your finger.</string>
++    <string name="ax_finger_left">Now the left edge</string>
++    <string name="ax_finger_right">Now the right edge</string>
++    <string name="ax_finger_edge_sum">Roll your finger to that side and hold.</string>
++    <string name="ax_finger_name">Name</string>
++    <string name="ax_finger_done_sum">You can use it to unlock your phone.</string>
+ </resources>
+diff --git a/src/com/android/settings/biometrics/fingerprint/FingerprintEnrollEnrolling.java b/src/com/android/settings/biometrics/fingerprint/FingerprintEnrollEnrolling.java
+index 2f5da730eb0..1ca5ccad0da 100644
+--- a/src/com/android/settings/biometrics/fingerprint/FingerprintEnrollEnrolling.java
++++ b/src/com/android/settings/biometrics/fingerprint/FingerprintEnrollEnrolling.java
+@@ -332,6 +332,10 @@ public class FingerprintEnrollEnrolling extends BiometricsEnrollEnrolling {
+                     Color.TRANSPARENT);
+         }
+ 
++        if (mCanAssumeUdfps && !isLandscape) {
++            addPrint();
++        }
++
+         final LayerDrawable fingerprintDrawable = mProgressBar != null
+                 ? (LayerDrawable) mProgressBar.getBackground() : null;
+         if (fingerprintDrawable != null) {
+@@ -556,6 +560,39 @@ public class FingerprintEnrollEnrolling extends BiometricsEnrollEnrolling {
+         }
+     }
+ 
++    /** StarkOS: a big print that fills with every touch, over the page that does the real work. */
++    private void addPrint() {
++        final UdfpsEnrollEnrollingView page = (UdfpsEnrollEnrollingView) getLayout();
++        final com.android.settings.biometrics.fingerprint.ax.PrintOverlay print =
++                new com.android.settings.biometrics.fingerprint.ax.PrintOverlay(this,
++                        getText(mIsSetupWizard
++                                ? R.string.security_settings_fingerprint_enroll_enrolling_skip
++                                : android.R.string.cancel),
++                        () -> onSkipButtonClick(null));
++        addContentView(print, new android.view.ViewGroup.LayoutParams(
++                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
++                android.view.ViewGroup.LayoutParams.MATCH_PARENT));
++        print.follow(page.getHeaderTextView(), mErrorText, java.util.Arrays.<View>asList(
++                page.getHeaderTextView(), page.getDescriptionTextView(), mErrorText,
++                page.findViewById(com.google.android.setupdesign.R.id.sud_layout_icon),
++                page.findViewById(R.id.illustration_lottie)));
++        final UdfpsEnrollView sensor = page.findViewById(R.id.udfps_animation_view);
++        if (sensor != null) {
++            sensor.setPrint(print);
++        }
++        final LinearLayout buttons = mFooterBarMixin.getButtonContainer();
++        if (buttons != null) {
++            buttons.setVisibility(View.INVISIBLE);
++            // The bar shows itself again when its button is laid out
++            buttons.getViewTreeObserver().addOnPreDrawListener(() -> {
++                if (buttons.getVisibility() == View.VISIBLE) {
++                    buttons.setVisibility(View.INVISIBLE);
++                }
++                return true;
++            });
++        }
++    }
++
+     protected Intent getFinishIntent() {
+         return new Intent(this, FingerprintEnrollFinish.class);
+     }
+diff --git a/src/com/android/settings/biometrics/fingerprint/FingerprintEnrollFinish.java b/src/com/android/settings/biometrics/fingerprint/FingerprintEnrollFinish.java
+index f4dd5ce2a72..0c116b4d28f 100644
+--- a/src/com/android/settings/biometrics/fingerprint/FingerprintEnrollFinish.java
++++ b/src/com/android/settings/biometrics/fingerprint/FingerprintEnrollFinish.java
+@@ -93,6 +93,36 @@ public class FingerprintEnrollFinish extends BiometricEnrollBase {
+                         .setTheme(com.google.android.setupdesign.R.style.SudGlifButton_Primary)
+                         .build()
+         );
++        if (!mCanAssumeSfps && getResources().getConfiguration().orientation
++                == android.content.res.Configuration.ORIENTATION_PORTRAIT) {
++            addDonePage(props);
++        }
++    }
++
++    /** StarkOS: the full print, a name for this finger, and the two buttons. */
++    private void addDonePage(List<FingerprintSensorPropertiesInternal> props) {
++        final List<android.hardware.fingerprint.Fingerprint> all =
++                mFingerprintManager.getEnrolledFingerprints(mUserId);
++        // The newest finger is the last one in the list
++        final android.hardware.fingerprint.Fingerprint finger =
++                all.isEmpty() ? null : all.get(all.size() - 1);
++        final CharSequence name = finger == null ? "" : finger.getName();
++        final boolean room = props != null && !props.isEmpty()
++                && all.size() < props.get(0).maxEnrollmentsPerUser;
++        final com.android.settings.biometrics.fingerprint.ax.PrintDone page =
++                new com.android.settings.biometrics.fingerprint.ax.PrintDone(this, name,
++                        room ? getText(R.string.fingerprint_enroll_button_add) : null,
++                        () -> onAddAnotherButtonClick(null),
++                        text -> {
++                            if (finger != null && !text.isEmpty()
++                                    && !android.text.TextUtils.equals(text, name)) {
++                                mFingerprintManager.rename(finger.getBiometricId(), mUserId, text);
++                            }
++                        });
++        page.setFinish(() -> onNextButtonClick(null));
++        addContentView(page, new android.view.ViewGroup.LayoutParams(
++                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
++                android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+     }
+ 
+     private void setDescriptionForSfps() {
+diff --git a/src/com/android/settings/biometrics/fingerprint/UdfpsEnrollView.java b/src/com/android/settings/biometrics/fingerprint/UdfpsEnrollView.java
+index 0c80b483661..aa84cd206e4 100644
+--- a/src/com/android/settings/biometrics/fingerprint/UdfpsEnrollView.java
++++ b/src/com/android/settings/biometrics/fingerprint/UdfpsEnrollView.java
+@@ -77,6 +77,7 @@ public class UdfpsEnrollView extends FrameLayout implements UdfpsEnrollHelper.Li
+     @Override
+     public void onEnrollmentProgress(int remaining, int totalSteps) {
+         mHandler.post(() -> {
++            if (mPrint != null) mPrint.progress(remaining, totalSteps);
+             mFingerprintProgressDrawable.onEnrollmentProgress(remaining, totalSteps);
+             mFingerprintDrawable.onEnrollmentProgress(remaining, totalSteps);
+         });
+@@ -105,6 +106,14 @@ public class UdfpsEnrollView extends FrameLayout implements UdfpsEnrollHelper.Li
+         onFingerUp();
+     }
+ 
++    /** StarkOS: the big print shows the progress, so the ring around the sensor goes away. */
++    void setPrint(com.android.settings.biometrics.fingerprint.ax.PrintOverlay print) {
++        mPrint = print;
++        mFingerprintProgressView.setAlpha(0f);
++    }
++
++    private com.android.settings.biometrics.fingerprint.ax.PrintOverlay mPrint;
++
+     public UdfpsOverlayParams getOverlayParams() {
+         return mOverlayParams;
+     }
+diff --git a/src/com/android/settings/biometrics/fingerprint/ax/PrintView.kt b/src/com/android/settings/biometrics/fingerprint/ax/PrintView.kt
+new file mode 100644
+index 00000000000..7dfcbc05495
+--- /dev/null
++++ b/src/com/android/settings/biometrics/fingerprint/ax/PrintView.kt
+@@ -0,0 +1,345 @@
++/*
++ * StarkOS: adding a fingerprint, the way a MacBook does it. A grey print whose lines fill with every touch.
++ * It only draws. The sensor, the touches and the count stay with Android's own enrolment page underneath.
++ */
++package com.android.settings.biometrics.fingerprint.ax
++
++import android.animation.ValueAnimator
++import android.annotation.SuppressLint
++import android.content.Context
++import android.graphics.Canvas
++import android.graphics.Paint
++import android.graphics.Path
++import android.graphics.PathMeasure
++import android.graphics.Typeface
++import android.util.TypedValue
++import android.view.Gravity
++import android.view.View
++import android.view.WindowInsets
++import android.widget.FrameLayout
++import android.widget.TextView
++import com.android.settings.R
++import com.android.settingslib.widget.theme.R as T
++import kotlin.math.min
++import kotlin.math.roundToInt
++
++class PrintView(context: Context) : View(context) {
++    private val lines: List<PathMeasure> =
++        resources.openRawResource(R.raw.ax_print).bufferedReader().readLines().filter { it.isNotBlank() }.map { row ->
++            val n = row.trim().split(' ').map { it.toFloat() }
++            PathMeasure(
++                Path().apply {
++                    moveTo(n[0], n[1])
++                    for (i in 2 until n.size - 1 step 2) lineTo(n[i], n[i + 1])
++                },
++                false,
++            )
++        }
++    private val grey = pen(context.getColor(R.color.ax_track_off))
++    private val ink = pen(context.getColor(T.color.settingslib_materialColorPrimary))
++    private val whole = Path()
++    private val piece = Path()
++    private var shown = 0f
++    private var move: ValueAnimator? = null
++
++    init {
++        lines.forEach { it.getSegment(0f, it.length, whole, true) }
++        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
++    }
++
++    private fun pen(color: Int) =
++        Paint(Paint.ANTI_ALIAS_FLAG).apply {
++            this.color = color
++            style = Paint.Style.STROKE
++            strokeWidth = 6f
++            strokeCap = Paint.Cap.ROUND
++            strokeJoin = Paint.Join.ROUND
++        }
++
++    /** [part] is 0 to 1. New lines draw themselves in, one after the other. */
++    fun fill(part: Float, animate: Boolean) {
++        val goal = part.coerceIn(0f, 1f) * lines.size
++        move?.cancel()
++        if (!animate || goal <= shown) {
++            shown = goal
++            invalidate()
++            return
++        }
++        move =
++            ValueAnimator.ofFloat(shown, goal).apply {
++                duration = 450
++                addUpdateListener {
++                    shown = it.animatedValue as Float
++                    invalidate()
++                }
++                start()
++            }
++    }
++
++    override fun onDraw(canvas: Canvas) {
++        val scale = min(width / 260f, height / 300f)
++        canvas.translate((width - 260f * scale) / 2, (height - 300f * scale) / 2)
++        canvas.scale(scale, scale)
++        canvas.drawPath(whole, grey)
++        lines.forEachIndexed { i, line ->
++            val part = (shown - i).coerceIn(0f, 1f)
++            if (part <= 0f) return@forEachIndexed
++            piece.rewind()
++            line.getSegment(0f, line.length * part, piece, true)
++            canvas.drawPath(piece, ink)
++        }
++    }
++}
++
++/** Lies over the enrolment page and lets every touch through, except on Cancel. */
++@SuppressLint("ViewConstructor")
++class PrintOverlay(context: Context, cancelText: CharSequence, onCancel: Runnable) : FrameLayout(context) {
++    private val print = PrintView(context)
++    private val title = text(28f, T.color.settingslib_materialColorOnSurface, true)
++    private val words = text(16f, T.color.settingslib_materialColorOnSurfaceVariant, false)
++    private val cancel = text(16f, T.color.settingslib_materialColorPrimary, true)
++    private var header: TextView? = null
++    private var error: TextView? = null
++    private var hide: List<View> = emptyList()
++
++    init {
++        cancel.text = cancelText
++        cancel.setPadding(px(18), 0, px(18), 0)
++        cancel.gravity = Gravity.CENTER
++        cancel.isClickable = true
++        cancel.isFocusable = true
++        cancel.setOnClickListener { onCancel.run() }
++        val out = TypedValue()
++        context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, out, true)
++        cancel.setBackgroundResource(out.resourceId)
++        addView(cancel, LayoutParams(LayoutParams.WRAP_CONTENT, px(48), Gravity.TOP or Gravity.END))
++        addView(print, LayoutParams(px(260), px(300), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
++        title.accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
++        addView(title, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP))
++        addView(words, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP))
++        title.setPadding(px(30), 0, px(30), 0)
++        words.setPadding(px(44), 0, px(44), 0)
++    }
++
++    private fun px(dp: Int) = (dp * resources.displayMetrics.density).roundToInt()
++
++    private fun text(size: Float, color: Int, bold: Boolean) =
++        TextView(context).apply {
++            setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
++            setTextColor(context.getColor(color))
++            gravity = Gravity.CENTER_HORIZONTAL
++            if (bold) typeface = Typeface.create("variable-title-medium-emphasized", Typeface.BOLD)
++        }
++
++    /** The page keeps writing its own header and errors. They are read from there and shown here instead. */
++    fun follow(header: TextView?, error: TextView?, hide: List<View?>) {
++        this.header = header
++        this.error = error
++        this.hide = hide.filterNotNull()
++        viewTreeObserver.addOnPreDrawListener {
++            sync()
++            true
++        }
++        sync()
++    }
++
++    private fun sync() {
++        hide.forEach { if (it.alpha != 0f) it.alpha = 0f }
++        val now = header?.text?.toString().orEmpty()
++        fun res(id: Int) = context.getString(id)
++        val (big, small) =
++            when (now) {
++                "", res(R.string.security_settings_fingerprint_enroll_udfps_title) ->
++                    res(R.string.ax_finger_place) to res(R.string.ax_finger_place_sum)
++                res(R.string.security_settings_fingerprint_enroll_repeat_title) ->
++                    now to res(R.string.ax_finger_again_sum)
++                res(R.string.security_settings_udfps_enroll_fingertip_title) ->
++                    res(R.string.ax_finger_tip) to res(R.string.ax_finger_tip_sum)
++                res(R.string.security_settings_udfps_enroll_left_edge_title) ->
++                    res(R.string.ax_finger_left) to res(R.string.ax_finger_edge_sum)
++                res(R.string.security_settings_udfps_enroll_right_edge_title) ->
++                    res(R.string.ax_finger_right) to res(R.string.ax_finger_edge_sum)
++                else -> now to ""
++            }
++        val problem = error?.takeIf { it.visibility == VISIBLE && it.text.isNotEmpty() }?.text?.toString()
++        if (title.text.toString() != big) title.text = big
++        val second = problem ?: small
++        if (words.text.toString() != second) words.text = second
++    }
++
++    fun progress(remaining: Int, total: Int) {
++        if (total > 0) print.fill((total - remaining).toFloat() / total, true)
++    }
++
++    override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
++        val top = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()).top
++        place(top)
++        return super.onApplyWindowInsets(insets)
++    }
++
++    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
++        super.onSizeChanged(w, h, oldw, oldh)
++        post { place(rootWindowInsets?.getInsets(WindowInsets.Type.systemBars())?.top ?: 0) }
++    }
++
++    /** The mockup is 844 high. The sensor sits below 0.84 of the screen, everything here stays above 0.70. */
++    private fun place(top: Int) {
++        val h = if (height > 0) height else return
++        move(cancel, top + px(4))
++        move(print, (h * 0.133f).roundToInt())
++        move(title, (h * 0.133f).roundToInt() + px(300) + px(26))
++        title.post { move(words, title.top + title.height + px(10)) }
++    }
++
++    private fun move(view: View, y: Int) {
++        val lp = view.layoutParams as LayoutParams
++        if (lp.topMargin != y) {
++            lp.topMargin = y
++            view.layoutParams = lp
++        }
++    }
++}
++
++/** The last page: the full print, a name for the finger, and what to do next. */
++@SuppressLint("ViewConstructor")
++class PrintDone(
++    context: Context,
++    name: CharSequence,
++    anotherText: CharSequence?,
++    onAnother: Runnable,
++    onDone: java.util.function.Consumer<String>,
++) : FrameLayout(context) {
++    private fun px(dp: Int) = (dp * resources.displayMetrics.density).roundToInt()
++
++    private val low = android.widget.LinearLayout(context)
++    private val high = android.widget.LinearLayout(context)
++
++    private fun colour(id: Int) = context.getColor(id)
++
++    private fun box(color: Int, radius: Int) =
++        android.graphics.drawable.GradientDrawable().apply {
++            setColor(color)
++            cornerRadius = px(radius).toFloat()
++        }
++
++    private fun words(value: CharSequence, size: Float, color: Int, bold: Boolean) =
++        TextView(context).apply {
++            text = value
++            setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
++            setTextColor(colour(color))
++            gravity = Gravity.CENTER
++            if (bold) typeface = Typeface.create("variable-title-medium-emphasized", Typeface.BOLD)
++        }
++
++    init {
++        val ground = TypedValue()
++        context.theme.resolveAttribute(android.R.attr.colorBackground, ground, true)
++        setBackgroundColor(ground.data)
++        isClickable = true
++        high.orientation = android.widget.LinearLayout.VERTICAL
++        high.gravity = Gravity.CENTER_HORIZONTAL
++        val print = PrintView(context)
++        high.addView(print, android.widget.LinearLayout.LayoutParams(px(260), px(300)))
++        print.fill(1f, false)
++        high.addView(
++            words(context.getText(R.string.security_settings_fingerprint_enroll_finish_title), 28f, T.color.settingslib_materialColorOnSurface, true)
++                .apply { setPadding(px(30), px(26), px(30), 0) }
++        )
++        high.addView(
++            words(context.getText(R.string.ax_finger_done_sum), 16f, T.color.settingslib_materialColorOnSurfaceVariant, false)
++                .apply { setPadding(px(44), px(10), px(44), 0) }
++        )
++        addView(high, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.TOP))
++
++        low.orientation = android.widget.LinearLayout.VERTICAL
++        low.setPadding(px(16), 0, px(16), px(20))
++        val card = android.widget.LinearLayout(context)
++        card.orientation = android.widget.LinearLayout.VERTICAL
++        card.background = box(colour(T.color.settingslib_materialColorSurfaceBright), 22)
++        card.setPadding(px(16), px(12), px(16), px(12))
++        val label = words(context.getText(R.string.ax_finger_name), 13f, T.color.settingslib_materialColorOnSurfaceVariant, false)
++        card.addView(label, android.widget.LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
++        val field =
++            android.widget.EditText(context).apply {
++                id = R.id.ax_finger_name
++                setText(name)
++                setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
++                setTextColor(colour(T.color.settingslib_materialColorOnSurface))
++                background = null
++                setPadding(0, px(2), 0, px(2))
++                isSingleLine = true
++                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
++                imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
++                filters = arrayOf(android.text.InputFilter.LengthFilter(40))
++                contentDescription = context.getText(R.string.ax_finger_name)
++                setSelectAllOnFocus(true)
++            }
++        card.addView(field, android.widget.LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
++        low.addView(card, android.widget.LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
++        val row = android.widget.LinearLayout(context)
++        fun button(text: CharSequence, ground: Int, ink: Int, click: Runnable) =
++            words(text, 16f, ink, true).apply {
++                background =
++                    android.graphics.drawable.RippleDrawable(
++                        android.content.res.ColorStateList.valueOf(0x33888888),
++                        box(colour(ground), 18),
++                        null,
++                    )
++                isClickable = true
++                isFocusable = true
++                accessibilityDelegate =
++                    object : View.AccessibilityDelegate() {
++                        override fun onInitializeAccessibilityNodeInfo(v: View, i: android.view.accessibility.AccessibilityNodeInfo) {
++                            super.onInitializeAccessibilityNodeInfo(v, i)
++                            i.className = "android.widget.Button"
++                        }
++                    }
++                setOnClickListener { click.run() }
++            }
++        fun half(start: Int) = android.widget.LinearLayout.LayoutParams(0, px(54), 1f).apply { marginStart = start }
++        fun text() = field.text.toString().trim()
++        if (anotherText != null)
++            row.addView(
++                button(anotherText, T.color.settingslib_materialColorSurfaceBright, T.color.settingslib_materialColorOnSurface) {
++                    onDone.accept(text())
++                    onAnother.run()
++                },
++                half(0),
++            )
++        row.addView(
++            button(
++                context.getText(R.string.security_settings_fingerprint_enroll_done),
++                T.color.settingslib_materialColorPrimary,
++                T.color.settingslib_materialColorOnPrimary,
++            ) {
++                onDone.accept(text())
++                finish?.run()
++            },
++            half(if (anotherText != null) px(12) else 0),
++        )
++        low.addView(
++            row,
++            android.widget.LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = px(12) },
++        )
++        addView(low, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
++        setOnApplyWindowInsetsListener { _, insets ->
++            val bars = insets.getInsets(WindowInsets.Type.systemBars())
++            val keys = insets.getInsets(WindowInsets.Type.ime())
++            (low.layoutParams as LayoutParams).bottomMargin = maxOf(bars.bottom, keys.bottom)
++            // With the keyboard up the print makes room
++            high.alpha = if (keys.bottom > bars.bottom) 0.15f else 1f
++            low.requestLayout()
++            insets
++        }
++    }
++
++    var finish: Runnable? = null
++
++    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
++        super.onSizeChanged(w, h, oldw, oldh)
++        post {
++            (high.layoutParams as LayoutParams).topMargin = (height * 0.133f).roundToInt()
++            high.requestLayout()
++        }
++    }
++}
+-- 
+2.43.0
+
