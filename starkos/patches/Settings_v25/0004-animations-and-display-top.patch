@@ -1,0 +1,943 @@
+From 4fa0ced7e9f6ce76433d1408ef8fa4546753b22a Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Thu, 31 Dec 2026 06:54:17 +0000
+Subject: [PATCH] StarkOS v25: Settings: Moving pictures, a page for tap, twist
+ and pocket, brightness slider and light or dark on Display
+
+---
+ res/values/ax_strings.xml                     |   2 +
+ res/xml/ax_gestures.xml                       |  55 ++++
+ res/xml/display_settings.xml                  |  50 +--
+ res/xml/power_usage_summary.xml               |   5 +
+ res/xml/screen_refresh_rate.xml               |   5 +
+ src/com/android/settings/ax/DisplayTop.kt     | 260 +++++++++++++++
+ .../android/settings/ax/GesturesFragment.java |  71 +++++
+ src/com/android/settings/ax/Scenes.kt         | 296 ++++++++++++++++++
+ .../core/gateway/SettingsGateway.java         |   1 +
+ .../AmbientDisplayAlwaysOnPreferenceScreen.kt |   7 +-
+ .../darkmode/DarkModeSettingsFragment.java    |   8 +-
+ .../ext/RadioButtonPickerFragment2.java       |   9 +
+ 12 files changed, 732 insertions(+), 37 deletions(-)
+ create mode 100644 res/xml/ax_gestures.xml
+ create mode 100644 src/com/android/settings/ax/DisplayTop.kt
+ create mode 100644 src/com/android/settings/ax/GesturesFragment.java
+ create mode 100644 src/com/android/settings/ax/Scenes.kt
+
+diff --git a/res/values/ax_strings.xml b/res/values/ax_strings.xml
+index 394fffa1acb..673d0331ae5 100644
+--- a/res/values/ax_strings.xml
++++ b/res/values/ax_strings.xml
+@@ -13,4 +13,6 @@
+     <string name="ax_finger_edge_sum">Roll your finger to that side and hold.</string>
+     <string name="ax_finger_name">Name</string>
+     <string name="ax_finger_done_sum">You can use it to unlock your phone.</string>
++    <string name="ax_gestures_title">Tap, twist and pocket</string>
++    <string name="ax_gestures_summary">Double tap, camera twist, no wake-up in a pocket</string>
+ </resources>
+diff --git a/res/xml/ax_gestures.xml b/res/xml/ax_gestures.xml
+new file mode 100644
+index 00000000000..943fa2c5afa
+--- /dev/null
++++ b/res/xml/ax_gestures.xml
+@@ -0,0 +1,55 @@
++<?xml version="1.0" encoding="utf-8"?>
++<PreferenceScreen
++    xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:settings="http://schemas.android.com/apk/res-auto"
++    android:key="ax_gestures_screen"
++    android:title="@string/ax_gestures_title">
++
++    <com.android.settings.ax.ScenePreference
++        android:key="ax_scene_tap"
++        android:title=""
++        settings:searchable="false" />
++
++    <com.android.settingslib.widget.UntitledPreferenceCategory
++        android:key="ax_group_tap">
++        <com.voltage.support.preferences.SystemSettingSwitchPreference
++            android:key="double_tap_sleep_gesture"
++            android:title="@string/status_bar_double_tap_to_sleep_title"
++            android:summary="@string/status_bar_double_tap_to_sleep_summary"
++            android:defaultValue="true" />
++        <SwitchPreferenceCompat
++            android:key="tap_to_wake"
++            android:title="@string/tap_to_wake"
++            android:summary="@string/tap_to_wake_summary"/>
++        <SwitchPreferenceCompat
++            android:key="lift_to_wake"
++            android:title="@string/lift_to_wake_title"/>
++    </com.android.settingslib.widget.UntitledPreferenceCategory>
++
++    <com.android.settings.ax.ScenePreference
++        android:key="ax_scene_twist"
++        android:title=""
++        settings:searchable="false" />
++
++    <com.android.settingslib.widget.UntitledPreferenceCategory
++        android:key="ax_group_twist">
++        <SwitchPreferenceCompat
++            android:key="camera_gesture"
++            android:title="@string/camera_gesture_title"
++            android:summary="@string/camera_gesture_desc"/>
++    </com.android.settingslib.widget.UntitledPreferenceCategory>
++
++    <com.android.settings.ax.ScenePreference
++        android:key="ax_scene_pocket"
++        android:title=""
++        settings:searchable="false" />
++
++    <com.android.settingslib.widget.UntitledPreferenceCategory
++        android:key="ax_group_pocket">
++        <SwitchPreferenceCompat
++            android:key="pocket_judge"
++            android:title="@string/proximity_wake_title"
++            android:summary="@string/proximity_wake_summary" />
++    </com.android.settingslib.widget.UntitledPreferenceCategory>
++
++</PreferenceScreen>
+diff --git a/res/xml/display_settings.xml b/res/xml/display_settings.xml
+index 7b73517af4c..64a04d79bb8 100644
+--- a/res/xml/display_settings.xml
++++ b/res/xml/display_settings.xml
+@@ -21,19 +21,17 @@
+     android:title="@string/display_settings"
+     settings:keywords="@string/keywords_display">
+ 
+-    <PreferenceCategory
++    <com.android.settings.ax.DisplayTopPreference
++        android:key="ax_display_top"
++        android:title="@string/brightness"
++        android:order="-300"
++        settings:searchable="false" />
++
++
++    <com.android.settingslib.widget.UntitledPreferenceCategory
+         android:key="category_brightness"
+-        android:title="@string/category_name_brightness"
+         android:order="-200">
+ 
+-        <com.android.settingslib.RestrictedPreference
+-            android:key="@string/preference_key_brightness_level"
+-            android:title="@string/brightness"
+-            android:persistent="false"
+-            settings:keywords="@string/keywords_display_brightness_level"
+-            settings:useAdminDisabledSummary="true"
+-            settings:userRestriction="no_config_brightness"/>
+-
+         <com.android.settingslib.PrimarySwitchPreference
+             android:key="@string/preference_key_auto_brightness"
+             android:title="@string/auto_brightness_title"
+@@ -50,7 +48,7 @@
+             settings:keywords="@string/keywords_display_hdr_brightness"
+             settings:controller="com.android.settings.display.HdrBrightnessPreferenceController"/>
+ 
+-    </PreferenceCategory>
++    </com.android.settingslib.widget.UntitledPreferenceCategory>
+ 
+     <PreferenceCategory
+         android:key="category_lock_display"
+@@ -87,10 +85,6 @@
+             android:fragment="com.android.settings.display.ScreenTimeoutSettings"
+             settings:controller="com.android.settings.display.ScreenTimeoutPreferenceController"/>
+ 
+-        <SwitchPreferenceCompat
+-            android:key="pocket_judge"
+-            android:title="@string/proximity_wake_title"
+-            android:summary="@string/proximity_wake_summary" />
+     </PreferenceCategory>
+ 
+     <PreferenceCategory
+@@ -160,6 +154,12 @@
+         android:key="category_other"
+         android:title="@string/category_name_display_controls"
+         android:order="-150">
++        <Preference
++            android:key="ax_gestures"
++            android:title="@string/ax_gestures_title"
++            android:summary="@string/ax_gestures_summary"
++            android:fragment="com.android.settings.ax.GesturesFragment" />
++
+ 
+         <com.android.settingslib.PrimarySwitchPreference
+             android:fragment="com.android.settings.display.SmartAutoRotatePreferenceFragment"
+@@ -205,26 +205,6 @@
+             settings:keywords="@string/keywords_screensaver"
+             settings:controller="com.android.settings.display.ScreenSaverPreferenceController"/>
+ 
+-        <SwitchPreferenceCompat
+-            android:key="camera_gesture"
+-            android:title="@string/camera_gesture_title"
+-            android:summary="@string/camera_gesture_desc"/>
+-
+-        <SwitchPreferenceCompat
+-            android:key="lift_to_wake"
+-            android:title="@string/lift_to_wake_title"/>
+-
+-        <SwitchPreferenceCompat
+-            android:key="tap_to_wake"
+-            android:title="@string/tap_to_wake"
+-            android:summary="@string/tap_to_wake_summary"/>
+-
+-        <com.voltage.support.preferences.SystemSettingSwitchPreference
+-            android:key="double_tap_sleep_gesture"
+-            android:title="@string/status_bar_double_tap_to_sleep_title"
+-            android:summary="@string/status_bar_double_tap_to_sleep_summary"
+-            android:defaultValue="true" />
+-
+         <Preference
+             android:key="display_cutout_force_fullscreen_settings"
+             android:title="@string/display_cutout_force_fullscreen_title"
+diff --git a/res/xml/power_usage_summary.xml b/res/xml/power_usage_summary.xml
+index 9188cc66b88..ef65a462085 100644
+--- a/res/xml/power_usage_summary.xml
++++ b/res/xml/power_usage_summary.xml
+@@ -108,6 +108,11 @@
+     <com.android.settingslib.widget.UntitledPreferenceCategory
+         android:key="ax_battery_tab2"
+         settings:isPreferenceVisible="false">
++    <com.android.settings.ax.ScenePreference
++        android:key="ax_scene_pause"
++        android:title=""
++        settings:searchable="false" />
++
+         <Preference
+         android:key="charging_control"
+         android:title="@string/charging_control_title"
+diff --git a/res/xml/screen_refresh_rate.xml b/res/xml/screen_refresh_rate.xml
+index ff02e16bd83..ebefa4467da 100644
+--- a/res/xml/screen_refresh_rate.xml
++++ b/res/xml/screen_refresh_rate.xml
+@@ -8,6 +8,11 @@
+     xmlns:settings="http://schemas.android.com/apk/res-auto"
+     android:title="@string/screen_refresh_rate_title">
+ 
++    <com.android.settings.ax.ScenePreference
++        android:key="ax_scene_hz"
++        android:title=""
++        settings:searchable="false" />
++
+     <ListPreference
+         android:key="min_refresh_rate"
+         android:title="@string/min_refresh_rate_title"
+diff --git a/src/com/android/settings/ax/DisplayTop.kt b/src/com/android/settings/ax/DisplayTop.kt
+new file mode 100644
+index 00000000000..89c5e535e98
+--- /dev/null
++++ b/src/com/android/settings/ax/DisplayTop.kt
+@@ -0,0 +1,260 @@
++/*
++ * StarkOS: the top of the Display page. Brightness as a slider, light and dark as pictures.
++ */
++package com.android.settings.ax
++
++import android.app.UiModeManager
++import android.content.Context
++import android.content.res.Configuration
++import android.hardware.display.BrightnessInfo
++import android.hardware.display.DisplayManager
++import android.os.Handler
++import android.os.Looper
++import android.os.UserManager
++import android.util.AttributeSet
++import android.view.Display
++import androidx.compose.foundation.Canvas
++import androidx.compose.foundation.background
++import androidx.compose.foundation.border
++import androidx.compose.foundation.gestures.awaitEachGesture
++import androidx.compose.foundation.gestures.awaitFirstDown
++import androidx.compose.foundation.gestures.horizontalDrag
++import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.selection.selectable
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.DisposableEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableFloatStateOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberUpdatedState
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.StrokeCap
++import androidx.compose.ui.input.pointer.pointerInput
++import androidx.compose.ui.platform.LocalConfiguration
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.semantics.ProgressBarRangeInfo
++import androidx.compose.ui.semantics.Role
++import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.progressBarRangeInfo
++import androidx.compose.ui.semantics.semantics
++import androidx.compose.ui.semantics.setProgress
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import com.android.settings.spa.preference.ComposeGroupSectionPreference
++import com.android.settingslib.display.BrightnessUtils
++import kotlin.math.roundToInt
++
++class DisplayTopPreference @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) :
++    ComposeGroupSectionPreference(context, attrs) {
++    init {
++        setContent { DisplayTop() }
++    }
++}
++
++/** The screen's brightness, on the same curve as the quick panel's slider. */
++private class Brightness(context: Context) {
++    private val displays = context.getSystemService(DisplayManager::class.java)!!
++    private val top = BrightnessUtils.GAMMA_SPACE_MAX.toFloat()
++    private val info: BrightnessInfo?
++        get() = displays.getDisplay(Display.DEFAULT_DISPLAY)?.brightnessInfo
++
++    fun read(): Float {
++        val i = info ?: return 0f
++        return BrightnessUtils.convertLinearToGammaFloat(i.brightness, i.brightnessMinimum, i.brightnessMaximum) / top
++    }
++
++    private fun linear(part: Float): Float? {
++        val i = info ?: return null
++        return BrightnessUtils.convertGammaToLinearFloat((part * top).roundToInt(), i.brightnessMinimum, i.brightnessMaximum)
++    }
++
++    fun move(part: Float) {
++        linear(part)?.let { displays.setTemporaryBrightness(Display.DEFAULT_DISPLAY, it) }
++    }
++
++    fun keep(part: Float) {
++        linear(part)?.let { displays.setBrightness(Display.DEFAULT_DISPLAY, it) }
++    }
++}
++
++@Composable
++private fun DisplayTop() {
++    val context = LocalContext.current
++    val brightness = remember { Brightness(context) }
++    var part by remember { mutableFloatStateOf(brightness.read()) }
++    var held by remember { mutableStateOf(false) }
++    DisposableEffect(Unit) {
++        val displays = context.getSystemService(DisplayManager::class.java)!!
++        val hand = Handler(Looper.getMainLooper())
++        val listener =
++            object : DisplayManager.DisplayListener {
++                override fun onDisplayAdded(id: Int) {}
++
++                override fun onDisplayRemoved(id: Int) {}
++
++                override fun onDisplayChanged(id: Int) {
++                    if (id == Display.DEFAULT_DISPLAY && !held) part = brightness.read()
++                }
++            }
++        displays.registerDisplayListener(listener, hand, DisplayManager.EVENT_TYPE_DISPLAY_BRIGHTNESS)
++        onDispose { displays.unregisterDisplayListener(listener) }
++    }
++    val allowed = remember {
++        !context.getSystemService(UserManager::class.java)!!.hasUserRestriction(UserManager.DISALLOW_CONFIG_BRIGHTNESS)
++    }
++    Column(
++        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 4.dp),
++        verticalArrangement = Arrangement.spacedBy(10.dp),
++    ) {
++        if (allowed)
++            Column(
++                Modifier.fillMaxWidth()
++                    .clip(RoundedCornerShape(22.dp))
++                    .background(MaterialTheme.colorScheme.surfaceBright)
++                    .padding(horizontal = 16.dp, vertical = 12.dp)
++            ) {
++                Row(verticalAlignment = Alignment.CenterVertically) {
++                    Text(
++                        "Brightness",
++                        Modifier.weight(1f),
++                        fontSize = 16.sp,
++                        fontWeight = FontWeight.SemiBold,
++                        color = MaterialTheme.colorScheme.onSurface,
++                    )
++                    Text("${(part * 100).roundToInt()}%", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
++                }
++                ThinSlider(
++                    part,
++                    "Brightness",
++                    onMove = {
++                        held = true
++                        part = it
++                        brightness.move(it)
++                    },
++                    onDone = {
++                        brightness.keep(part)
++                        held = false
++                    },
++                )
++            }
++        Looks()
++    }
++}
++
++/** A 6 dp track with a round knob. The whole height takes the finger, and a scroll up or down passes through. */
++@Composable
++fun ThinSlider(part: Float, name: String, onMove: (Float) -> Unit, onDone: () -> Unit) {
++    val move by rememberUpdatedState(onMove)
++    val done by rememberUpdatedState(onDone)
++    val accent = MaterialTheme.colorScheme.primary
++    val rest = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
++    Canvas(
++        Modifier.fillMaxWidth()
++            .height(44.dp)
++            .semantics {
++                contentDescription = name
++                progressBarRangeInfo = ProgressBarRangeInfo(part, 0f..1f)
++                setProgress {
++                    move(it.coerceIn(0f, 1f))
++                    done()
++                    true
++                }
++            }
++            .pointerInput(Unit) {
++                val knob = 13.dp.toPx()
++                fun at(x: Float) = ((x - knob) / (size.width - 2 * knob)).coerceIn(0f, 1f)
++                awaitEachGesture {
++                    val down = awaitFirstDown()
++                    val start = awaitHorizontalTouchSlopOrCancellation(down.id) { c, _ -> c.consume() }
++                    if (start != null) {
++                        move(at(start.position.x))
++                        horizontalDrag(start.id) {
++                            it.consume()
++                            move(at(it.position.x))
++                        }
++                        done()
++                    } else if (currentEvent.changes.none { it.pressed }) {
++                        // A tap on the track
++                        move(at(down.position.x))
++                        done()
++                    }
++                }
++            }
++    ) {
++        val r = 13.dp.toPx()
++        val y = size.height / 2
++        val x = r + (size.width - 2 * r) * part.coerceIn(0f, 1f)
++        drawLine(rest, Offset(3.dp.toPx(), y), Offset(size.width - 3.dp.toPx(), y), 6.dp.toPx(), StrokeCap.Round)
++        drawLine(accent, Offset(3.dp.toPx(), y), Offset(x, y), 6.dp.toPx(), StrokeCap.Round)
++        drawCircle(accent, r, Offset(x, y))
++        drawCircle(Color.White, r - 3.dp.toPx(), Offset(x, y))
++    }
++}
++
++@Composable
++private fun Looks() {
++    val context = LocalContext.current
++    val dark = LocalConfiguration.current.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
++    fun set(on: Boolean) {
++        if (on != dark) context.getSystemService(UiModeManager::class.java)!!.setNightModeActivated(on)
++    }
++    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
++        Look("Light", !dark, Color(0xFFD5DDE1), Color.White, Color(0xFF11181C), Modifier.weight(1f)) { set(false) }
++        Look("Dark", dark, Color.Black, Color(0xFF23282B), Color(0xFFF2F5F6), Modifier.weight(1f)) { set(true) }
++    }
++}
++
++@Composable
++private fun Look(name: String, on: Boolean, ground: Color, card: Color, ink: Color, modifier: Modifier, pick: () -> Unit) {
++    val ring = if (on) MaterialTheme.colorScheme.primary else Color.Transparent
++    Column(
++        modifier.selectable(selected = on, role = Role.RadioButton, onClick = pick),
++        horizontalAlignment = Alignment.CenterHorizontally,
++    ) {
++        Box(Modifier.fillMaxWidth().border(3.dp, ring, RoundedCornerShape(24.dp)).padding(6.dp)) {
++            Canvas(
++                Modifier.fillMaxWidth()
++                    .height(96.dp)
++                    .clip(RoundedCornerShape(18.dp))
++                    .background(ground)
++                    .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f), RoundedCornerShape(18.dp))
++            ) {
++                val k = size.width / 160f
++                fun bar(y: Float, w: Float, h: Float, c: Color) =
++                    drawRoundRect(
++                        c,
++                        Offset(16 * k, y / 104f * size.height),
++                        androidx.compose.ui.geometry.Size(w * k, h / 104f * size.height),
++                        androidx.compose.ui.geometry.CornerRadius(h * 0.38f * k),
++                    )
++                bar(18f, 70f, 10f, ink)
++                bar(40f, 128f, 22f, card)
++                bar(68f, 128f, 22f, card)
++            }
++        }
++        Text(
++            name,
++            Modifier.padding(top = 2.dp, bottom = 8.dp),
++            fontSize = 14.sp,
++            fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
++            color = MaterialTheme.colorScheme.onSurface,
++        )
++    }
++}
+diff --git a/src/com/android/settings/ax/GesturesFragment.java b/src/com/android/settings/ax/GesturesFragment.java
+new file mode 100644
+index 00000000000..9b245ff574b
+--- /dev/null
++++ b/src/com/android/settings/ax/GesturesFragment.java
+@@ -0,0 +1,71 @@
++package com.android.settings.ax;
++
++import android.app.settings.SettingsEnums;
++import android.content.Context;
++
++import com.android.settings.R;
++import com.android.settings.dashboard.DashboardFragment;
++import com.android.settings.display.CameraGesturePreferenceController;
++import com.android.settings.display.LiftToWakePreferenceController;
++import com.android.settings.display.PocketJudgePreferenceController;
++import com.android.settings.display.TapToWakePreferenceController;
++import com.android.settings.search.BaseSearchIndexProvider;
++import com.android.settingslib.core.AbstractPreferenceController;
++import com.android.settingslib.search.SearchIndexable;
++
++import java.util.ArrayList;
++import java.util.List;
++
++/** StarkOS: tap, twist and pocket, each with a picture of what it does. */
++@SearchIndexable
++public class GesturesFragment extends DashboardFragment {
++
++    @Override
++    protected int getPreferenceScreenResId() {
++        return R.xml.ax_gestures;
++    }
++
++    @Override
++    protected String getLogTag() {
++        return "AxGestures";
++    }
++
++    @Override
++    public int getMetricsCategory() {
++        return SettingsEnums.PAGE_UNKNOWN;
++    }
++
++    @Override
++    protected List<AbstractPreferenceController> createPreferenceControllers(Context context) {
++        return controllers(context);
++    }
++
++    private static List<AbstractPreferenceController> controllers(Context context) {
++        final List<AbstractPreferenceController> all = new ArrayList<>();
++        all.add(new CameraGesturePreferenceController(context));
++        all.add(new LiftToWakePreferenceController(context));
++        all.add(new PocketJudgePreferenceController(context));
++        all.add(new TapToWakePreferenceController(context));
++        return all;
++    }
++
++    @Override
++    public void onResume() {
++        super.onResume();
++        // A picture without its setting would promise something this phone cannot do
++        for (String[] pair : new String[][] {{"twist", "camera_gesture"}, {"pocket", "pocket_judge"}}) {
++            final androidx.preference.Preference scene = findPreference("ax_scene_" + pair[0]);
++            final androidx.preference.Preference setting = findPreference(pair[1]);
++            if (scene != null) scene.setVisible(setting != null && setting.isVisible());
++        }
++    }
++
++    public static final BaseSearchIndexProvider SEARCH_INDEX_DATA_PROVIDER =
++            new BaseSearchIndexProvider(R.xml.ax_gestures) {
++                @Override
++                public List<AbstractPreferenceController> createPreferenceControllers(
++                        Context context) {
++                    return controllers(context);
++                }
++            };
++}
+diff --git a/src/com/android/settings/ax/Scenes.kt b/src/com/android/settings/ax/Scenes.kt
+new file mode 100644
+index 00000000000..0ea2ab37955
+--- /dev/null
++++ b/src/com/android/settings/ax/Scenes.kt
+@@ -0,0 +1,296 @@
++/*
++ * StarkOS: small moving pictures that show what a setting does. They play once when the page opens and again on a tap,
++ * then stand still on the finished picture.
++ */
++package com.android.settings.ax
++
++import android.content.Context
++import android.util.AttributeSet
++import androidx.compose.animation.core.Animatable
++import androidx.compose.animation.core.LinearEasing
++import androidx.compose.animation.core.tween
++import androidx.compose.foundation.Canvas
++import androidx.compose.foundation.background
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.aspectRatio
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.geometry.CornerRadius
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.Path
++import androidx.compose.ui.graphics.PathEffect
++import androidx.compose.ui.graphics.StrokeCap
++import androidx.compose.ui.graphics.StrokeJoin
++import androidx.compose.ui.graphics.drawscope.DrawScope
++import androidx.compose.ui.graphics.drawscope.Stroke
++import androidx.compose.ui.graphics.drawscope.rotate
++import androidx.compose.ui.graphics.drawscope.scale
++import androidx.compose.ui.graphics.drawscope.translate
++import androidx.compose.ui.graphics.drawscope.withTransform
++import androidx.compose.ui.graphics.vector.PathParser
++import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.semantics
++import androidx.compose.ui.text.TextMeasurer
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.text.drawText
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.text.rememberTextMeasurer
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import androidx.preference.PreferenceGroup
++import com.android.settings.spa.preference.ComposeGroupSectionPreference
++import kotlin.math.floor
++
++/** In a page's XML the key says which picture: ax_scene_tap, ax_scene_usb and so on. */
++class ScenePreference @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) :
++    ComposeGroupSectionPreference(context, attrs) {
++    init {
++        setContent { Scene(key.orEmpty().removePrefix("ax_scene_")) }
++    }
++
++    companion object {
++        /** For pages that are built in code. */
++        @JvmStatic
++        fun addTo(group: PreferenceGroup, name: String) {
++            val key = "ax_scene_$name"
++            if (group.findPreference<ScenePreference>(key) != null) return
++            group.addPreference(
++                ScenePreference(group.context).apply {
++                    this.key = key
++                    order = -1000
++                }
++            )
++        }
++    }
++}
++
++private class Paints(val back: Color, val ink: Color, val accent: Color, val onAccent: Color, val card: Color, val line: Color)
++
++private val words =
++    mapOf(
++        "pick" to "The phone is picked up and shows its clock",
++        "tap" to "Two taps turn the screen off",
++        "twist" to "Two twists open the camera",
++        "pocket" to "In a pocket the screen stays off",
++        "hz" to "At a low rate the ball moves in steps, at a high rate it glides",
++        "dark" to "The sun sets and the phone turns dark",
++        "usb" to "The cable charges the phone, data stays locked",
++        "pause" to "Power runs from the charger to the phone while the battery rests",
++    )
++
++@Composable
++fun Scene(name: String) {
++    val time = remember { Animatable(0f) }
++    var plays by remember { mutableIntStateOf(0) }
++    val context = androidx.compose.ui.platform.LocalContext.current
++    // Phones set to fast animations would rush through a picture that explains something
++    val speed = remember {
++        android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
++    }
++    val length = ((if (name == "dark" || name == "hz") 5200 else 3800) / (if (speed > 0f) speed else 1f)).toInt()
++    LaunchedEffect(plays) {
++        time.snapTo(0f)
++        time.animateTo(1f, tween(length, delayMillis = 250, easing = LinearEasing))
++    }
++    val s = MaterialTheme.colorScheme
++    val paints = Paints(s.primaryContainer, s.onPrimaryContainer, s.primary, s.onPrimary, s.surfaceBright, s.outlineVariant)
++    val measure = rememberTextMeasurer()
++    Canvas(
++        Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
++            .fillMaxWidth()
++            .aspectRatio(342f / 158f)
++            .clip(RoundedCornerShape(22.dp))
++            .background(paints.back)
++            .clickable { plays++ }
++            .semantics { contentDescription = words[name].orEmpty() }
++    ) {
++        val k = size.width / 342f
++        withTransform({ scale(k, k, Offset.Zero) }) {
++            val t = time.value
++            when (name) {
++                "pick" -> pick(t, paints)
++                "tap" -> tap(t, paints)
++                "twist" -> twist(t, paints)
++                "pocket" -> pocket(t, paints)
++                "hz" -> hz(t, paints, measure, k)
++                "dark" -> dark(t, paints)
++                "usb" -> usb(t, paints)
++                "pause" -> pause(t, paints)
++            }
++        }
++    }
++}
++
++/** 0 before [a], 1 after [b], soft in between. */
++private fun step(t: Float, a: Float, b: Float): Float {
++    val x = ((t - a) / (b - a)).coerceIn(0f, 1f)
++    return x * x * (3 - 2 * x)
++}
++
++private fun DrawScope.box(x: Float, y: Float, w: Float, h: Float, r: Float, c: Color) =
++    drawRoundRect(c, Offset(x, y), Size(w, h), CornerRadius(r))
++
++private fun DrawScope.phone(screen: Color, p: Paints, x: Float = 140f, y: Float = 18f) {
++    box(x, y, 62f, 122f, 13f, p.ink)
++    box(x + 4, y + 4, 54f, 114f, 9.5f, screen)
++}
++
++private fun DrawScope.icon(data: String, x: Float, y: Float, k: Float, c: Color, width: Float = 2f) {
++    val path = PathParser().parsePathString(data).toPath()
++    translate(x, y) {
++        scale(k, k, Offset.Zero) {
++            drawPath(path, c, style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round))
++        }
++    }
++}
++
++private const val BOLT = "M13 3L5 14h6l-1 7 8-11h-6z"
++private const val LOCK = "M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3"
++private const val CAMERA = "M4 8h4l2-3h4l2 3h4v11H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"
++
++/** 10 over 09, drawn as strokes so that it needs no font. */
++private const val CLOCK =
++    "M9 4l3-2v12M20 2c3 0 4 3 4 6s-1 6-4 6-4-3-4-6 1-6 4-6zM12 20c3 0 4 3 4 6s-1 6-4 6-4-3-4-6 1-6 4-6zM24 25a3.500 3.500 0 1 1 0-3.500c0 5-1 9-5 10.500"
++
++private fun DrawScope.pick(t: Float, p: Paints) {
++    drawLine(p.ink.copy(alpha = .5f), Offset(60f, 146f), Offset(282f, 146f), 3f, StrokeCap.Round)
++    val up = step(t, .1f, .5f)
++    translate(0f, 26f * (1 - up)) {
++        rotate(74f * (1 - up), Offset(171f, 75f)) {
++            phone(Color.Black, p, y = 14f)
++            icon(CLOCK, 154f, 50f, 1f, Color.White.copy(alpha = step(t, .52f, .68f)), 2.6f)
++        }
++    }
++}
++
++private fun DrawScope.ripple(t: Float, from: Float, p: Paints, x: Float, y: Float) {
++    val k = (t - from) / .2f
++    if (k in 0f..1f) drawCircle(p.accent.copy(alpha = .85f * (1 - k)), 6f + 20f * k, Offset(x, y))
++}
++
++private fun DrawScope.tap(t: Float, p: Paints) {
++    phone(p.card, p)
++    box(150f, 34f, 42f, 7f, 3.5f, p.accent)
++    box(150f, 48f, 42f, 30f, 7f, p.line)
++    box(144f, 22f, 54f, 114f, 9.5f, Color.Black.copy(alpha = step(t, .58f, .7f)))
++    ripple(t, .18f, p, 171f, 92f)
++    ripple(t, .38f, p, 171f, 92f)
++}
++
++private fun DrawScope.twist(t: Float, p: Paints) {
++    val turn =
++        -24f * (step(t, .1f, .2f) - step(t, .2f, .32f) + step(t, .44f, .54f) - step(t, .54f, .64f)) +
++            24f * (step(t, .2f, .32f) - step(t, .32f, .44f) + step(t, .54f, .64f) - step(t, .64f, .74f))
++    val soft = Stroke(3f, cap = StrokeCap.Round)
++    val side = p.ink.copy(alpha = .5f)
++    drawPath(PathParser().parsePathString("M108 52a60 60 0 0 0 0 54M234 52a60 60 0 0 1 0 54").toPath(), side, style = soft)
++    rotate(turn, Offset(171f, 79f)) {
++        phone(Color(0xFF0B1D23), p)
++        val open = step(t, .76f, .88f)
++        if (open > 0f)
++            scale(.6f + .4f * open, .6f + .4f * open, Offset(171f, 79f)) {
++                drawCircle(Color.White.copy(alpha = open), 19f, Offset(171f, 79f))
++                icon(CAMERA, 159f, 67f, 1f, Color(0xFF0B1D23).copy(alpha = open))
++            }
++    }
++}
++
++private fun DrawScope.pocket(t: Float, p: Paints) {
++    val down = step(t, .14f, .5f)
++    translate(0f, -30f + 32f * down) {
++        phone(p.card, p, y = 20f)
++        box(150f, 36f, 42f, 7f, 3.5f, p.accent)
++        box(150f, 50f, 42f, 26f, 7f, p.line)
++        box(144f, 24f, 54f, 114f, 9.5f, Color.Black.copy(alpha = step(t, .4f, .52f)))
++    }
++    drawRect(p.accent, Offset(112f, 74f), Size(118f, 84f))
++    drawLine(
++        p.onAccent.copy(alpha = .7f),
++        Offset(112f, 84f),
++        Offset(230f, 84f),
++        2.5f,
++        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f)),
++    )
++    // Something touches the screen inside the pocket, and nothing happens
++    ripple(t, .66f, Paints(p.back, p.ink, p.onAccent, p.onAccent, p.card, p.line), 171f, 118f)
++}
++
++private fun DrawScope.hz(t: Float, p: Paints, measure: TextMeasurer, k: Float) {
++    fun name(text: String, y: Float) {
++        val it = measure.measure(text, TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold, color = p.ink))
++        translate(24f, y) { scale(1 / k * 1f, 1 / k * 1f, Offset.Zero) { drawText(it) } }
++    }
++    name("60 Hz", 18f)
++    name("144 Hz", 88f)
++    listOf(56f, 126f).forEach { drawLine(p.ink.copy(alpha = .25f), Offset(40f, it), Offset(302f, it), 3f, StrokeCap.Round) }
++    val trip = t * 3
++    val part = trip - floor(trip)
++    val x = if (t >= 1f) 1f else if (floor(trip).toInt() % 2 == 0) part else 1 - part
++    drawCircle(p.ink, 12f, Offset(52f + 238f * floor(x * 14) / 14, 56f))
++    drawCircle(p.accent, 12f, Offset(52f + 238f * x, 126f))
++}
++
++private fun DrawScope.dark(t: Float, p: Paints) {
++    val night = step(t, .2f, .7f)
++    drawCircle(Color(0xFFE09A3C).copy(alpha = 1 - step(t, .55f, .7f)), 20f, Offset(70f, 50f + 84f * night))
++    translate(0f, -84f * (1 - night)) {
++        val moon = PathParser().parsePathString("M276 34a22 22 0 1 0 22 30 18 18 0 0 1-22-30z").toPath()
++        drawPath(moon, p.ink)
++    }
++    fun page(ground: Color, bar: Color, card: Color, a: Float) {
++        box(144f, 22f, 54f, 114f, 9.5f, ground.copy(alpha = a))
++        box(150f, 34f, 42f, 7f, 3.5f, bar.copy(alpha = a))
++        box(150f, 48f, 42f, 22f, 7f, card.copy(alpha = a))
++        box(150f, 76f, 42f, 22f, 7f, card.copy(alpha = a))
++    }
++    phone(Color.White, p)
++    page(Color.White, Color(0xFF11181C), Color(0xFFDDE3E6), 1f)
++    page(Color.Black, Color(0xFFF2F5F6), Color(0xFF2A3033), step(t, .4f, .72f))
++}
++
++private fun DrawScope.usb(t: Float, p: Paints) {
++    translate(-46f * (1 - step(t, .1f, .36f)), 0f) {
++        drawLine(p.ink, Offset(-50f, 79f), Offset(92f, 79f), 7f)
++        box(84f, 66f, 34f, 26f, 6f, p.ink)
++        box(116f, 72f, 17f, 14f, 4f, p.accent)
++    }
++    box(133f, 28f, 150f, 102f, 17f, p.ink)
++    box(138f, 33f, 140f, 92f, 13f, p.card)
++    icon(BOLT, 158f, 61f, 1.5f, p.accent.copy(alpha = step(t, .42f, .54f)))
++    icon(LOCK, 216f, 61f, 1.5f, p.ink.copy(alpha = .75f * step(t, .6f, .72f)))
++}
++
++private fun DrawScope.pause(t: Float, p: Paints) {
++    box(28f, 54f, 46f, 50f, 12f, p.ink)
++    icon(BOLT, 39f, 67f, 1f, p.back)
++    // Six dots a second along the wire
++    drawLine(
++        p.accent,
++        Offset(82f, 79f),
++        Offset(168f, 79f),
++        5f,
++        StrokeCap.Round,
++        PathEffect.dashPathEffect(floatArrayOf(1f, 13f), -14f * 9 * t),
++    )
++    phone(p.card, p, x = 176f)
++    box(186f, 60f, 42f, 38f, 9f, p.accent)
++    icon("M12 12h18M12 19h18M12 26h10", 186f, 60f, 1f, p.onAccent, 2.5f)
++    drawRoundRect(p.ink, Offset(270f, 50f), Size(40f, 62f), CornerRadius(9f), style = Stroke(4f))
++    box(282f, 43f, 16f, 7f, 2f, p.ink)
++    box(276f, 70f, 28f, 36f, 4f, p.ink.copy(alpha = .3f))
++    val rest = step(t, .3f, .5f)
++    drawLine(p.ink.copy(alpha = rest), Offset(285f, 80f), Offset(285f, 96f), 4f, StrokeCap.Round)
++    drawLine(p.ink.copy(alpha = rest), Offset(295f, 80f), Offset(295f, 96f), 4f, StrokeCap.Round)
++}
+diff --git a/src/com/android/settings/core/gateway/SettingsGateway.java b/src/com/android/settings/core/gateway/SettingsGateway.java
+index e10837851e3..ba003ebdda5 100644
+--- a/src/com/android/settings/core/gateway/SettingsGateway.java
++++ b/src/com/android/settings/core/gateway/SettingsGateway.java
+@@ -240,6 +240,7 @@ public class SettingsGateway {
+      * security exception if the fragment it needs to display is not in this list.
+      */
+     public static final String[] ENTRY_FRAGMENTS = {
++            com.android.settings.ax.GesturesFragment.class.getName(),
+             com.android.settings.applications.AppManagePlayIntegrityApiFragment.class.getName(),
+             com.android.settings.applications.AppClipboardReadFragment.class.getName(),
+             com.android.settings.applications.AppMemoryDynCodeLoadingFragment.class.getName(),
+diff --git a/src/com/android/settings/display/AmbientDisplayAlwaysOnPreferenceScreen.kt b/src/com/android/settings/display/AmbientDisplayAlwaysOnPreferenceScreen.kt
+index 5f554b998fb..f07060e88a0 100644
+--- a/src/com/android/settings/display/AmbientDisplayAlwaysOnPreferenceScreen.kt
++++ b/src/com/android/settings/display/AmbientDisplayAlwaysOnPreferenceScreen.kt
+@@ -169,7 +169,6 @@ open class AmbientDisplayAlwaysOnPreferenceScreen(context: Context) :
+     override fun getPreferenceHierarchy(context: Context, coroutineScope: CoroutineScope) =
+         preferenceHierarchy(context) {
+             +AmbientDisplayTopIntroPreference()
+-            +AmbientDisplayIllustration(context)
+             +AmbientDisplayMainSwitchPreference()
+             if (context.isAmbientInactivityDetectionAvailable) {
+                 +AmbientInactivityDetectionPreference(context)
+@@ -224,6 +223,12 @@ class AmbientDisplayAlwaysOnActivity :
+     )
+ 
+ class AmbientPreferenceFragment : CatalystFragment() {
++    /** StarkOS: our own moving picture instead of the stock one. */
++    override fun onViewCreated(view: android.view.View, savedInstanceState: android.os.Bundle?) {
++        super.onViewCreated(view, savedInstanceState)
++        com.android.settings.ax.ScenePreference.addTo(preferenceScreen, "pick")
++    }
++
+     override fun getPreferenceScreenBindingKey(context: Context): String {
+         return AmbientDisplayAlwaysOnPreferenceScreen.KEY
+     }
+diff --git a/src/com/android/settings/display/darkmode/DarkModeSettingsFragment.java b/src/com/android/settings/display/darkmode/DarkModeSettingsFragment.java
+index d2d974cc14e..c7438ed93d7 100644
+--- a/src/com/android/settings/display/darkmode/DarkModeSettingsFragment.java
++++ b/src/com/android/settings/display/darkmode/DarkModeSettingsFragment.java
+@@ -203,5 +203,11 @@ public class DarkModeSettingsFragment extends DashboardFragment {
+                         }
+                     };
+ 
++
++    /** StarkOS: a moving picture above the switch. */
++    @Override
++    public void onViewCreated(android.view.View view, android.os.Bundle savedInstanceState) {
++        super.onViewCreated(view, savedInstanceState);
++        com.android.settings.ax.ScenePreference.addTo(getPreferenceScreen(), "dark");
++    }
+ }
+-// LINT.ThenChange(DarkModeApiFirstScreen.kt)
+diff --git a/src/com/android/settings/ext/RadioButtonPickerFragment2.java b/src/com/android/settings/ext/RadioButtonPickerFragment2.java
+index a44c9280af7..540af906716 100644
+--- a/src/com/android/settings/ext/RadioButtonPickerFragment2.java
++++ b/src/com/android/settings/ext/RadioButtonPickerFragment2.java
+@@ -56,6 +56,15 @@ public class RadioButtonPickerFragment2 extends RadioButtonPickerFragment {
+         super.onCreate(savedInstanceState);
+     }
+ 
++    /** StarkOS: a moving picture above the choices, for pages that have one. */
++    @Override
++    public void updateCandidates() {
++        super.updateCandidates();
++        if ("usbc_port".equals(requireArguments().getString(KEY_PREF_KEY))) {
++            com.android.settings.ax.ScenePreference.addTo(getPreferenceScreen(), "usb");
++        }
++    }
++
+     private static final String KEY_USER_CREDENTIAL_CONFIRMED = "user_credential_confirmed";
+     private boolean userCredentialConfirmed;
+ 
+-- 
+2.43.0
+
