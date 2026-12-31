@@ -1,0 +1,358 @@
+From d4f994766309655cde2b02f10c1b2940e259279b Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Thu, 31 Dec 2026 06:00:31 +0000
+Subject: [PATCH] StarkOS v25: SettingsLib: Compose settings pages in the same
+ style
+
+---
+ .../spa/framework/theme/SettingsDimension.kt  |  2 +-
+ .../spa/widget/preference/BaseLayout.kt       |  3 +-
+ .../widget/preference/MainSwitchPreference.kt |  8 +--
+ .../spa/widget/scaffold/Actions.kt            | 13 +++-
+ .../spa/widget/scaffold/CustomizedAppBar.kt   | 18 +++++-
+ .../settingslib/spa/widget/ui/Category.kt     | 14 +++--
+ .../settingslib/spa/widget/ui/LazyCategory.kt | 13 +++-
+ .../settingslib/spa/widget/ui/Spinner.kt      |  6 +-
+ .../settingslib/spa/widget/ui/Switch.kt       | 60 +++++++++++++++++++
+ 9 files changed, 118 insertions(+), 19 deletions(-)
+
+diff --git a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/framework/theme/SettingsDimension.kt b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/framework/theme/SettingsDimension.kt
+index a8a8cfc1e647..0cb33936736d 100644
+--- a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/framework/theme/SettingsDimension.kt
++++ b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/framework/theme/SettingsDimension.kt
+@@ -84,5 +84,5 @@ object SettingsDimension {
+     val illustrationPadding = paddingLarge
+     val illustrationCornerRadius = 28.dp
+ 
+-    val preferenceMinHeight = 72.dp
++    val preferenceMinHeight = 62.dp
+ }
+diff --git a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/preference/BaseLayout.kt b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/preference/BaseLayout.kt
+index f0d509d786e0..1645a9640775 100644
+--- a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/preference/BaseLayout.kt
++++ b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/preference/BaseLayout.kt
+@@ -16,6 +16,7 @@
+ 
+ package com.android.settingslib.spa.widget.preference
+ 
++import androidx.compose.ui.graphics.RectangleShape
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.Row
+@@ -71,7 +72,7 @@ internal fun BaseLayout(
+                 .thenIf(isSpaExpressiveEnabled && LocalIsInCategory.current) {
+                     Modifier.highlightBackground(
+                         originalColor = surfaceBright,
+-                        shape = SettingsShape.CornerExtraSmall2,
++                        shape = RectangleShape,
+                     )
+                 }
+                 .padding(end = paddingEnd),
+diff --git a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/preference/MainSwitchPreference.kt b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/preference/MainSwitchPreference.kt
+index 21b66565cbc4..e3aa38d82df5 100644
+--- a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/preference/MainSwitchPreference.kt
++++ b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/preference/MainSwitchPreference.kt
+@@ -38,9 +38,9 @@ fun MainSwitchPreference(model: SwitchPreferenceModel) {
+ internal fun MainSwitchPreference(model: SwitchPreferenceModel, modifier: Modifier) {
+     Surface(
+         modifier = Modifier.padding(SettingsSpace.small1),
+-        color = MaterialTheme.colorScheme.primaryContainer,
++        color = if (isSpaExpressiveEnabled) MaterialTheme.colorScheme.surfaceBright else MaterialTheme.colorScheme.primaryContainer,
+         shape =
+-            if (isSpaExpressiveEnabled) SettingsShape.CornerFull
++            if (isSpaExpressiveEnabled) SettingsShape.CornerLarge2
+             else SettingsShape.CornerExtraLarge1,
+     ) {
+         InternalSwitchPreference(
+@@ -49,8 +49,8 @@ internal fun MainSwitchPreference(model: SwitchPreferenceModel, modifier: Modifi
+             checked = model.checked(),
+             changeable = model.changeable(),
+             onCheckedChange = model.onCheckedChange,
+-            paddingStart = if (isSpaExpressiveEnabled) SettingsSpace.medium1 else 20.dp,
+-            paddingEnd = SettingsSpace.small3,
++            paddingStart = if (isSpaExpressiveEnabled) SettingsSpace.small1 else 20.dp,
++            paddingEnd = SettingsSpace.small1,
+             paddingVertical = if (isSpaExpressiveEnabled) SettingsSpace.small1 else 24.dp,
+         )
+     }
+diff --git a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/scaffold/Actions.kt b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/scaffold/Actions.kt
+index c51c52f4b09a..91c34a823480 100644
+--- a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/scaffold/Actions.kt
++++ b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/scaffold/Actions.kt
+@@ -16,6 +16,11 @@
+ 
+ package com.android.settingslib.spa.widget.scaffold
+ 
++import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.Modifier
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.foundation.layout.size
+ import androidx.appcompat.R
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+@@ -54,9 +59,11 @@ internal fun CollapseAction(onClick: () -> Unit) {
+ private fun BackAction(contentDescription: String, onClick: () -> Unit) {
+     if (isSpaExpressiveEnabled) {
+         FilledTonalIconButton(
+-            onClick = onClick, shape = IconButtonDefaults.smallRoundShape,
++            onClick = onClick,
++            modifier = Modifier.size(44.dp),
++            shape = RoundedCornerShape(15.dp),
+             colors = IconButtonDefaults.filledTonalIconButtonColors(
+-                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
++                containerColor = MaterialTheme.colorScheme.surfaceBright,
+             )
+         ) {
+             ArrowBack(contentDescription)
+@@ -69,7 +76,7 @@ private fun BackAction(contentDescription: String, onClick: () -> Unit) {
+ @Composable
+ private fun ArrowBack(contentDescription: String) {
+     Icon(
+-        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
++        imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
+         contentDescription = contentDescription,
+     )
+ }
+diff --git a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/scaffold/CustomizedAppBar.kt b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/scaffold/CustomizedAppBar.kt
+index de992e6703e2..f5af8d5bba8f 100644
+--- a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/scaffold/CustomizedAppBar.kt
++++ b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/scaffold/CustomizedAppBar.kt
+@@ -16,6 +16,7 @@
+ 
+ package com.android.settingslib.spa.widget.scaffold
+ 
++import androidx.compose.runtime.SideEffect
+ import androidx.compose.animation.core.AnimationSpec
+ import androidx.compose.animation.core.AnimationState
+ import androidx.compose.animation.core.CubicBezierEasing
+@@ -139,6 +140,19 @@ internal fun CustomizedLargeTopAppBar(
+     actions: @Composable RowScope.() -> Unit = {},
+     scrollBehavior: TopAppBarScrollBehavior? = null,
+ ) {
++    if (isSpaExpressiveEnabled) {
++        // StarkOS: the title sits next to the back button. Nothing collapses, so nothing may eat the scroll.
++        SideEffect { scrollBehavior?.state?.heightOffsetLimit = 0f }
++        SingleRowTopAppBar(
++            title = { Title(title = title, maxLines = 1, paddingStart = 14.dp) },
++            titleTextStyle = MaterialTheme.typography.headlineSmallEmphasized,
++            navigationIcon = navigationIcon,
++            actions = actions,
++            windowInsets = safeDrawingWindowInsets,
++            colors = topAppBarColors(),
++        )
++        return
++    }
+     TwoRowsTopAppBar(
+         title = {
+             Title(
+@@ -715,9 +729,9 @@ private val TopTitleAlphaEasing = CubicBezierEasing(.8f, 0f, .8f, .15f)
+ 
+ internal val MaxHeightWithoutTitle = 124.dp
+ internal val DefaultTitleHeight = 52.dp
+-internal val ContainerHeight = 56.dp
++internal val ContainerHeight = 64.dp
+ private val LargeTitleBottomPadding = 28.dp
+-private val TopAppBarHorizontalPadding = 4.dp
++private val TopAppBarHorizontalPadding = 12.dp
+ 
+ // A title inset when the App-Bar is a Medium or Large one. Also used to size a spacer when the
+ // navigation icon is missing.
+diff --git a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/ui/Category.kt b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/ui/Category.kt
+index 60ca43bea551..cfda600dea24 100644
+--- a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/ui/Category.kt
++++ b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/ui/Category.kt
+@@ -16,6 +16,10 @@
+ 
+ package com.android.settingslib.spa.widget.ui
+ 
++import androidx.compose.ui.unit.sp
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.graphics.compositeOver
++import androidx.compose.foundation.background
+ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.ColumnScope
+@@ -63,9 +67,9 @@ fun CategoryTitle(title: String) {
+                     else SettingsDimension.itemPaddingEnd,
+                 bottom = SettingsSpace.extraSmall4,
+             ),
+-        color = MaterialTheme.colorScheme.primary,
++        color = if (isSpaExpressiveEnabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
+         style =
+-            if (isSpaExpressiveEnabled) MaterialTheme.typography.labelLargeEmphasized
++            if (isSpaExpressiveEnabled) MaterialTheme.typography.titleMediumEmphasized.copy(fontSize = 18.sp)
+             else MaterialTheme.typography.labelMedium,
+     )
+ }
+@@ -83,6 +87,8 @@ fun Category(
+     content: @Composable ColumnScope.() -> Unit,
+ ) {
+     var displayTitle by remember { mutableStateOf(false) }
++    // Shows through the 1 dp between two rows
++    val line = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f).compositeOver(MaterialTheme.colorScheme.surfaceBright)
+     Column(
+         modifier =
+             Modifier.thenIf(isSpaExpressiveEnabled && displayTitle) {
+@@ -100,10 +106,10 @@ fun Category(
+                         displayTitle = coordinates.size.height > 0
+                     }
+                     .thenIf(isSpaExpressiveEnabled) {
+-                        Modifier.fillMaxWidth().clip(SettingsShape.CornerLarge2)
++                        Modifier.fillMaxWidth().clip(SettingsShape.CornerLarge2).background(line)
+                     },
+             verticalArrangement =
+-                if (isSpaExpressiveEnabled) Arrangement.spacedBy(SettingsSpace.extraSmall1)
++                if (isSpaExpressiveEnabled) Arrangement.spacedBy(1.dp)
+                 else Arrangement.Top,
+             content = { CompositionLocalProvider(LocalIsInCategory provides true) { content() } },
+         )
+diff --git a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/ui/LazyCategory.kt b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/ui/LazyCategory.kt
+index 3ce0468af158..f99b13768a05 100644
+--- a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/ui/LazyCategory.kt
++++ b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/ui/LazyCategory.kt
+@@ -16,6 +16,11 @@
+ 
+ package com.android.settingslib.spa.widget.ui
+ 
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.graphics.compositeOver
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.background
+ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.PaddingValues
+@@ -72,7 +77,7 @@ fun LazyCategory(
+                 end = SettingsSpace.small1,
+                 bottom = bottomPadding,
+             ),
+-        verticalArrangement = Arrangement.spacedBy(SettingsSpace.extraSmall1),
++        verticalArrangement = Arrangement.Top,
+         state = state,
+     ) {
+         item(contentType = "header") { header() }
+@@ -102,7 +107,11 @@ fun LazyCategory(
+             val topRadius = if (isFirstInGroup) SettingsRadius.large2 else SettingsRadius.none
+             val bottomRadius = if (isLastInGroup) SettingsRadius.large2 else SettingsRadius.none
+             val shape = RoundedCornerShape(topRadius, topRadius, bottomRadius, bottomRadius)
+-            Box(modifier = Modifier.clip(shape)) {
++            val line = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f).compositeOver(MaterialTheme.colorScheme.surfaceBright)
++            Box(
++                modifier =
++                    Modifier.clip(shape).background(line).padding(bottom = if (isLastInGroup) 0.dp else 1.dp)
++            ) {
+                 CompositionLocalProvider(LocalIsInCategory provides true) { content(index) }
+             }
+         }
+diff --git a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/ui/Spinner.kt b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/ui/Spinner.kt
+index f6a3aef529af..4e23cbde09e4 100644
+--- a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/ui/Spinner.kt
++++ b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/ui/Spinner.kt
+@@ -18,6 +18,7 @@
+ 
+ package com.android.settingslib.spa.widget.ui
+ 
++import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.PaddingValues
+@@ -91,10 +92,11 @@ fun Spinner(options: List<SpinnerOption>, selectedId: Int?, setId: (id: Int) ->
+             Button(
+                 modifier = Modifier.semantics { role = Role.DropdownList },
+                 onClick = { expanded = true },
++                shape = RoundedCornerShape(16.dp),
+                 colors =
+                     ButtonDefaults.buttonColors(
+-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
++                        containerColor = MaterialTheme.colorScheme.surfaceBright,
++                        contentColor = MaterialTheme.colorScheme.onSurface,
+                     ),
+                 contentPadding =
+                     PaddingValues(
+diff --git a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/ui/Switch.kt b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/ui/Switch.kt
+index 8619f31ab0ac..b9ff76d0991f 100644
+--- a/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/ui/Switch.kt
++++ b/packages/SettingsLib/Spa/spa/src/com/android/settingslib/spa/widget/ui/Switch.kt
+@@ -16,6 +16,21 @@
+ 
+ package com.android.settingslib.spa.widget.ui
+ 
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.IntOffset
++import androidx.compose.ui.semantics.Role
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.draw.alpha
++import androidx.compose.ui.Alignment
++import androidx.compose.runtime.getValue
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.foundation.shape.CircleShape
++import androidx.compose.foundation.selection.toggleable
++import androidx.compose.foundation.layout.offset
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.background
++import androidx.compose.animation.core.animateDpAsState
++import androidx.compose.animation.animateColorAsState
+ import androidx.compose.foundation.interaction.MutableInteractionSource
+ import androidx.compose.foundation.layout.size
+ import androidx.compose.material.icons.Icons
+@@ -39,6 +54,16 @@ internal fun SettingsSwitch(
+     onCheckedChange: ((newChecked: Boolean) -> Unit)? = null,
+     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+ ) {
++    if (isSpaExpressiveEnabled) {
++        StarkSwitch(
++            checked = checked == true,
++            enabled = checked != null && changeable(),
++            onCheckedChange = if (checked == null) null else wrapOnSwitchWithLog(onCheckedChange),
++            modifier = Modifier.contentDescription(contentDescription),
++            interactionSource = interactionSource,
++        )
++        return
++    }
+     if (checked != null) {
+         Switch(
+             checked = checked,
+@@ -85,3 +110,38 @@ internal fun SettingsSwitch(
+         )
+     }
+ }
++
++/** The same toggle as in the rest of Settings: a filled track and a white knob, no icons in it. */
++@Composable
++private fun StarkSwitch(
++    checked: Boolean,
++    enabled: Boolean,
++    onCheckedChange: ((Boolean) -> Unit)?,
++    modifier: Modifier,
++    interactionSource: MutableInteractionSource,
++) {
++    val scheme = MaterialTheme.colorScheme
++    val track by animateColorAsState(if (checked) scheme.primary else scheme.outline, label = "track")
++    val shift by animateDpAsState(if (checked) 23.dp else 3.dp, label = "knob")
++    Box(
++        modifier
++            .then(
++                if (onCheckedChange == null) Modifier
++                else
++                    Modifier.toggleable(
++                        value = checked,
++                        interactionSource = interactionSource,
++                        indication = null,
++                        enabled = enabled,
++                        role = Role.Switch,
++                        onValueChange = onCheckedChange,
++                    )
++            )
++            .size(50.dp, 30.dp)
++            .alpha(if (enabled) 1f else 0.4f)
++            .background(track, CircleShape),
++        contentAlignment = Alignment.CenterStart,
++    ) {
++        Box(Modifier.offset { IntOffset(shift.roundToPx(), 0) }.size(24.dp).background(Color.White, CircleShape))
++    }
++}
+-- 
+2.43.0
+

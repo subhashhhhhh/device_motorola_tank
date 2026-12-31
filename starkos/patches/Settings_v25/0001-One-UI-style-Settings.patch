@@ -1,0 +1,2105 @@
+From 5ebae153348bf562957d22f5da67f6195858a580 Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Thu, 31 Dec 2026 06:00:30 +0000
+Subject: [PATCH] StarkOS v25: Settings: One UI style cards, toggles, sliders,
+ tick lists, title bar and main page
+
+---
+ ...ib_expressive_color_main_switch_bar_bg.xml |   5 +
+ ...slib_expressive_color_main_switch_text.xml |   5 +
+ res/color/ax_row_line.xml                     |   5 +
+ res/color/ax_switch_thumb.xml                 |   6 +
+ res/color/ax_switch_track.xml                 |   8 +
+ res/color/ax_track_off.xml                    |   5 +
+ .../settingslib_expressive_icon_back.xml      |  12 ++
+ .../settingslib_expressive_switch_bar_bg.xml  |   7 +
+ .../settingslib_round_background.xml          |  10 ++
+ .../settingslib_round_background_bottom.xml   |  10 ++
+ ...ib_round_background_bottom_highlighted.xml |  10 ++
+ ...gslib_round_background_bottom_selected.xml |  10 ++
+ .../settingslib_round_background_center.xml   |  13 ++
+ ...ib_round_background_center_highlighted.xml |  13 ++
+ ...gslib_round_background_center_selected.xml |  13 ++
+ ...ttingslib_round_background_highlighted.xml |  10 ++
+ .../settingslib_round_background_selected.xml |  10 ++
+ .../settingslib_round_background_top.xml      |  13 ++
+ ...gslib_round_background_top_highlighted.xml |  13 ++
+ ...tingslib_round_background_top_selected.xml |  13 ++
+ res/drawable/ax_chevron.xml                   |   5 +
+ res/drawable/ax_switch_thumb.xml              |   7 +
+ res/drawable/ax_switch_track.xml              |   7 +
+ res/drawable/ax_tick.xml                      |  12 ++
+ res/drawable/ic_homepage_about.xml            |   9 +-
+ res/drawable/ic_homepage_accessibility.xml    |   9 +-
+ res/drawable/ic_homepage_accounts.xml         |   9 +-
+ .../ic_homepage_accounts_and_backup.xml       |   9 +-
+ res/drawable/ic_homepage_apps.xml             |   9 +-
+ res/drawable/ic_homepage_battery.xml          |   9 +-
+ res/drawable/ic_homepage_connected_device.xml |   9 +-
+ res/drawable/ic_homepage_data_usage.xml       |   9 +-
+ res/drawable/ic_homepage_device.xml           |   9 +-
+ res/drawable/ic_homepage_display.xml          |   9 +-
+ res/drawable/ic_homepage_emergency.xml        |   9 +-
+ res/drawable/ic_homepage_hub_mode.xml         |   9 +-
+ res/drawable/ic_homepage_location.xml         |   9 +-
+ res/drawable/ic_homepage_modes.xml            |   9 +-
+ res/drawable/ic_homepage_network.xml          |   9 +-
+ res/drawable/ic_homepage_night_display.xml    |   9 +-
+ res/drawable/ic_homepage_notification.xml     |   9 +-
+ res/drawable/ic_homepage_powerhub.xml         |   9 +-
+ res/drawable/ic_homepage_privacy.xml          |   9 +-
+ res/drawable/ic_homepage_safety_center.xml    |   9 +-
+ res/drawable/ic_homepage_security.xml         |   9 +-
+ res/drawable/ic_homepage_sound.xml            |   9 +-
+ res/drawable/ic_homepage_storage.xml          |   9 +-
+ res/drawable/ic_homepage_supervision.xml      |   9 +-
+ res/drawable/ic_homepage_support.xml          |   9 +-
+ res/drawable/ic_homepage_system_dashboard.xml |   9 +-
+ res/drawable/ic_homepage_vpn.xml              |   9 +-
+ res/drawable/ic_homepage_wallpaper.xml        |   9 +-
+ res/drawable/ic_homepage_wifi_tethering.xml   |   9 +-
+ .../search_bar_selected_background.xml        |   2 +-
+ ...sive_collapsing_toolbar_content_layout.xml |  58 ++++++
+ ...settingslib_expressive_main_switch_bar.xml |  58 ++++++
+ .../settingslib_expressive_preference.xml     |  46 +++++
+ ...settingslib_expressive_support_toolbar.xml |  21 +++
+ ...slib_expressive_support_toolbar_layout.xml |  40 +++++
+ ...ngslib_preference_selector_with_widget.xml |  46 +++++
+ res/layout/homepage_preference_expressive.xml |  39 ++--
+ res/layout/search_bar.xml                     |   6 +-
+ res/layout/settings_homepage_container.xml    |  12 +-
+ ...tingslib_preference_widget_radiobutton.xml |  13 ++
+ res/values-night/colors.xml                   |  20 +--
+ res/values-v36/ax_colors.xml                  |   4 +
+ res/values-v36/ax_dimens.xml                  |   5 +
+ res/values-v36/ax_styles.xml                  |  52 ++++++
+ res/values/ax_dimens.xml                      |  16 ++
+ res/values/ax_strings.xml                     |   6 +
+ res/values/colors.xml                         |  42 ++---
+ res/values/dimens.xml                         |   4 +-
+ res/values/styles.xml                         |  10 +-
+ res/xml/top_level_settings_expressive.xml     | 170 +++++++++---------
+ ...TopLevelWallpaperPreferenceController.java |   3 +-
+ .../HighlightablePreferenceGroupAdapter.java  |  16 ++
+ .../HomepagePreferenceLayoutHelper.java       |  31 ++++
+ 77 files changed, 941 insertions(+), 262 deletions(-)
+ create mode 100644 res/color-v36/settingslib_expressive_color_main_switch_bar_bg.xml
+ create mode 100644 res/color-v36/settingslib_expressive_color_main_switch_text.xml
+ create mode 100644 res/color/ax_row_line.xml
+ create mode 100644 res/color/ax_switch_thumb.xml
+ create mode 100644 res/color/ax_switch_track.xml
+ create mode 100644 res/color/ax_track_off.xml
+ create mode 100644 res/drawable-v36/settingslib_expressive_icon_back.xml
+ create mode 100644 res/drawable-v36/settingslib_expressive_switch_bar_bg.xml
+ create mode 100644 res/drawable-v36/settingslib_round_background.xml
+ create mode 100644 res/drawable-v36/settingslib_round_background_bottom.xml
+ create mode 100644 res/drawable-v36/settingslib_round_background_bottom_highlighted.xml
+ create mode 100644 res/drawable-v36/settingslib_round_background_bottom_selected.xml
+ create mode 100644 res/drawable-v36/settingslib_round_background_center.xml
+ create mode 100644 res/drawable-v36/settingslib_round_background_center_highlighted.xml
+ create mode 100644 res/drawable-v36/settingslib_round_background_center_selected.xml
+ create mode 100644 res/drawable-v36/settingslib_round_background_highlighted.xml
+ create mode 100644 res/drawable-v36/settingslib_round_background_selected.xml
+ create mode 100644 res/drawable-v36/settingslib_round_background_top.xml
+ create mode 100644 res/drawable-v36/settingslib_round_background_top_highlighted.xml
+ create mode 100644 res/drawable-v36/settingslib_round_background_top_selected.xml
+ create mode 100644 res/drawable/ax_chevron.xml
+ create mode 100644 res/drawable/ax_switch_thumb.xml
+ create mode 100644 res/drawable/ax_switch_track.xml
+ create mode 100644 res/drawable/ax_tick.xml
+ create mode 100644 res/layout-v36/settingslib_expressive_collapsing_toolbar_content_layout.xml
+ create mode 100644 res/layout-v36/settingslib_expressive_main_switch_bar.xml
+ create mode 100644 res/layout-v36/settingslib_expressive_preference.xml
+ create mode 100644 res/layout-v36/settingslib_expressive_support_toolbar.xml
+ create mode 100644 res/layout-v36/settingslib_expressive_support_toolbar_layout.xml
+ create mode 100644 res/layout-v36/settingslib_preference_selector_with_widget.xml
+ create mode 100644 res/layout/settingslib_preference_widget_radiobutton.xml
+ create mode 100644 res/values-v36/ax_colors.xml
+ create mode 100644 res/values-v36/ax_dimens.xml
+ create mode 100644 res/values-v36/ax_styles.xml
+ create mode 100644 res/values/ax_dimens.xml
+ create mode 100644 res/values/ax_strings.xml
+
+diff --git a/res/color-v36/settingslib_expressive_color_main_switch_bar_bg.xml b/res/color-v36/settingslib_expressive_color_main_switch_bar_bg.xml
+new file mode 100644
+index 00000000000..5072b11fa1c
+--- /dev/null
++++ b/res/color-v36/settingslib_expressive_color_main_switch_bar_bg.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- StarkOS v25: One UI style Settings. Overrides the SettingsLib resource of the same name, for this app only. -->
++<selector xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:color="@color/settingslib_materialColorSurfaceBright" />
++</selector>
+diff --git a/res/color-v36/settingslib_expressive_color_main_switch_text.xml b/res/color-v36/settingslib_expressive_color_main_switch_text.xml
+new file mode 100644
+index 00000000000..e523249b2ad
+--- /dev/null
++++ b/res/color-v36/settingslib_expressive_color_main_switch_text.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- StarkOS v25: One UI style Settings. Overrides the SettingsLib resource of the same name, for this app only. -->
++<selector xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:color="@color/settingslib_materialColorOnSurface" />
++</selector>
+diff --git a/res/color/ax_row_line.xml b/res/color/ax_row_line.xml
+new file mode 100644
+index 00000000000..98ad187beb8
+--- /dev/null
++++ b/res/color/ax_row_line.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- StarkOS v25: One UI style Settings. Overrides the SettingsLib resource of the same name, for this app only. -->
++<selector xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:alpha="0.12" android:color="@color/settingslib_materialColorOnSurface" />
++</selector>
+diff --git a/res/color/ax_switch_thumb.xml b/res/color/ax_switch_thumb.xml
+new file mode 100644
+index 00000000000..5ee37106673
+--- /dev/null
++++ b/res/color/ax_switch_thumb.xml
+@@ -0,0 +1,6 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- StarkOS v25: One UI style Settings. Overrides the SettingsLib resource of the same name, for this app only. -->
++<selector xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:state_enabled="false" android:alpha="0.6" android:color="@android:color/white" />
++    <item android:color="@android:color/white" />
++</selector>
+diff --git a/res/color/ax_switch_track.xml b/res/color/ax_switch_track.xml
+new file mode 100644
+index 00000000000..a5bc56a8bd0
+--- /dev/null
++++ b/res/color/ax_switch_track.xml
+@@ -0,0 +1,8 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- StarkOS v25: One UI style Settings. Overrides the SettingsLib resource of the same name, for this app only. -->
++<selector xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:state_enabled="false" android:state_checked="true" android:alpha="0.4" android:color="@color/settingslib_materialColorPrimary" />
++    <item android:state_enabled="false" android:alpha="0.35" android:color="@color/settingslib_materialColorOutline" />
++    <item android:state_checked="true" android:color="@color/settingslib_materialColorPrimary" />
++    <item android:color="@color/settingslib_materialColorOutline" />
++</selector>
+diff --git a/res/color/ax_track_off.xml b/res/color/ax_track_off.xml
+new file mode 100644
+index 00000000000..85823565c75
+--- /dev/null
++++ b/res/color/ax_track_off.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- StarkOS v25: One UI style Settings. Overrides the SettingsLib resource of the same name, for this app only. -->
++<selector xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:alpha="0.18" android:color="@color/settingslib_materialColorOnSurface" />
++</selector>
+diff --git a/res/drawable-v36/settingslib_expressive_icon_back.xml b/res/drawable-v36/settingslib_expressive_icon_back.xml
+new file mode 100644
+index 00000000000..af18a7f2b31
+--- /dev/null
++++ b/res/drawable-v36/settingslib_expressive_icon_back.xml
+@@ -0,0 +1,12 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- StarkOS v25: One UI style Settings. Overrides the SettingsLib resource of the same name, for this app only. -->
++<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
++    <item>
++        <shape><size android:width="44dp" android:height="44dp" /><solid android:color="@color/settingslib_materialColorSurfaceBright" /><corners android:radius="15dp" /></shape>
++    </item>
++    <item android:width="22dp" android:height="22dp" android:gravity="center">
++        <vector android:width="22dp" android:height="22dp" android:viewportWidth="24" android:viewportHeight="24" android:autoMirrored="true">
++            <path android:pathData="M15,5l-7,7l7,7" android:strokeWidth="2.2" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeColor="@color/settingslib_materialColorOnSurface" />
++        </vector>
++    </item>
++</layer-list>
+diff --git a/res/drawable-v36/settingslib_expressive_switch_bar_bg.xml b/res/drawable-v36/settingslib_expressive_switch_bar_bg.xml
+new file mode 100644
+index 00000000000..6be18697503
+--- /dev/null
++++ b/res/drawable-v36/settingslib_expressive_switch_bar_bg.xml
+@@ -0,0 +1,7 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- StarkOS v25: One UI style Settings. Overrides the SettingsLib resource of the same name, for this app only. -->
++<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="?android:attr/colorControlHighlight">
++    <item>
++        <shape><solid android:color="@color/settingslib_expressive_color_main_switch_bar_bg" /><corners android:radius="@dimen/settingslib_preference_corner_radius" /></shape>
++    </item>
++</ripple>
+diff --git a/res/drawable-v36/settingslib_round_background.xml b/res/drawable-v36/settingslib_round_background.xml
+new file mode 100644
+index 00000000000..a178c71e247
+--- /dev/null
++++ b/res/drawable-v36/settingslib_round_background.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- StarkOS v25: One UI style Settings. Overrides the SettingsLib resource of the same name, for this app only. -->
++<ripple xmlns:android="http://schemas.android.com/apk/res/android"
++    android:color="?android:colorControlHighlight"
++    android:paddingStart="32dp"
++    android:paddingEnd="32dp">
++    <item android:start="?android:attr/listPreferredItemPaddingStart" android:end="?android:attr/listPreferredItemPaddingEnd">
++        <shape><solid android:color="@color/settingslib_materialColorSurfaceBright" /><corners android:topLeftRadius="@dimen/settingslib_preference_corner_radius" android:topRightRadius="@dimen/settingslib_preference_corner_radius" android:bottomLeftRadius="@dimen/settingslib_preference_corner_radius" android:bottomRightRadius="@dimen/settingslib_preference_corner_radius" /></shape>
++    </item>
++</ripple>
+diff --git a/res/drawable-v36/settingslib_round_background_bottom.xml b/res/drawable-v36/settingslib_round_background_bottom.xml
+new file mode 100644
+index 00000000000..717ac34caf5
+--- /dev/null
++++ b/res/drawable-v36/settingslib_round_background_bottom.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- StarkOS v25: One UI style Settings. Overrides the SettingsLib resource of the same name, for this app only. -->
++<ripple xmlns:android="http://schemas.android.com/apk/res/android"
++    android:color="?android:colorControlHighlight"
++    android:paddingStart="32dp"
++    android:paddingEnd="32dp">
++    <item android:start="?android:attr/listPreferredItemPaddingStart" android:end="?android:attr/listPreferredItemPaddingEnd">
++        <shape><solid android:color="@color/settingslib_materialColorSurfaceBright" /><corners android:topLeftRadius="0dp" android:topRightRadius="0dp" android:bottomLeftRadius="@dimen/settingslib_preference_corner_radius" android:bottomRightRadius="@dimen/settingslib_preference_corner_radius" /></shape>
++    </item>
++</ripple>
+diff --git a/res/drawable-v36/settingslib_round_background_bottom_highlighted.xml b/res/drawable-v36/settingslib_round_background_bottom_highlighted.xml
+new file mode 100644
+index 00000000000..16a5ca68ed1
+--- /dev/null
++++ b/res/drawable-v36/settingslib_round_background_bottom_highlighted.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- StarkOS v25: One UI style Settings. Overrides the SettingsLib resource of the same name, for this app only. -->
++<ripple xmlns:android="http://schemas.android.com/apk/res/android"
++    android:color="?android:colorControlHighlight"
++    android:paddingStart="32dp"
++    android:paddingEnd="32dp">
++    <item android:start="?android:attr/listPreferredItemPaddingStart" android:end="?android:attr/listPreferredItemPaddingEnd">
++        <shape><solid android:color="@color/settingslib_materialColorSecondaryContainer" /><corners android:topLeftRadius="0dp" android:topRightRadius="0dp" android:bottomLeftRadius="@dimen/settingslib_preference_corner_radius" android:bottomRightRadius="@dimen/settingslib_preference_corner_radius" /></shape>
++    </item>
++</ripple>
+diff --git a/res/drawable-v36/settingslib_round_background_bottom_selected.xml b/res/drawable-v36/settingslib_round_background_bottom_selected.xml
+new file mode 100644
+index 00000000000..16a5ca68ed1
+--- /dev/null
++++ b/res/drawable-v36/settingslib_round_background_bottom_selected.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- StarkOS v25: One UI style Settings. Overrides the SettingsLib resource of the same name, for this app only. -->
++<ripple xmlns:android="http://schemas.android.com/apk/res/android"
++    android:color="?android:colorControlHighlight"
++    android:paddingStart="32dp"
++    android:paddingEnd="32dp">
++    <item android:start="?android:attr/listPreferredItemPaddingStart" android:end="?android:attr/listPreferredItemPaddingEnd">
++        <shape><solid android:color="@color/settingslib_materialColorSecondaryContainer" /><corners android:topLeftRadius="0dp" android:topRightRadius="0dp" android:bottomLeftRadius="@dimen/settingslib_preference_corner_radius" android:bottomRightRadius="@dimen/settingslib_preference_corner_radius" /></shape>
++    </item>
++</ripple>
+diff --git a/res/drawable-v36/settingslib_round_background_center.xml b/res/drawable-v36/settingslib_round_background_center.xml
+new file mode 100644
+index 00000000000..23f53b050d5
+--- /dev/null
++++ b/res/drawable-v36/settingslib_round_background_center.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- StarkOS v25: One UI style Settings. Overrides the SettingsLib resource of the same name, for this app only. -->
++<ripple xmlns:android="http://schemas.android.com/apk/res/android"
++    android:color="?android:colorControlHighlight"
++    android:paddingStart="32dp"
++    android:paddingEnd="32dp">
++    <item android:start="?android:attr/listPreferredItemPaddingStart" android:end="?android:attr/listPreferredItemPaddingEnd">
++        <shape><solid android:color="@color/settingslib_materialColorSurfaceBright" /><corners android:topLeftRadius="0dp" android:topRightRadius="0dp" android:bottomLeftRadius="0dp" android:bottomRightRadius="0dp" /></shape>
++    </item>
++    <item android:gravity="bottom|fill_horizontal" android:height="1dp" android:start="32dp" android:end="32dp">
++        <shape><solid android:color="@color/ax_row_line" /></shape>
++    </item>
++</ripple>
+diff --git a/res/drawable-v36/settingslib_round_background_center_highlighted.xml b/res/drawable-v36/settingslib_round_background_center_highlighted.xml
+new file mode 100644
+index 00000000000..e81e57d2846
+--- /dev/null
++++ b/res/drawable-v36/settingslib_round_background_center_highlighted.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- StarkOS v25: One UI style Settings. Overrides the SettingsLib resource of the same name, for this app only. -->
++<ripple xmlns:android="http://schemas.android.com/apk/res/android"
++    android:color="?android:colorControlHighlight"
++    android:paddingStart="32dp"
++    android:paddingEnd="32dp">
++    <item android:start="?android:attr/listPreferredItemPaddingStart" android:end="?android:attr/listPreferredItemPaddingEnd">
++        <shape><solid android:color="@color/settingslib_materialColorSecondaryContainer" /><corners android:topLeftRadius="0dp" android:topRightRadius="0dp" android:bottomLeftRadius="0dp" android:bottomRightRadius="0dp" /></shape>
++    </item>
++    <item android:gravity="bottom|fill_horizontal" android:height="1dp" android:start="32dp" android:end="32dp">
++        <shape><solid android:color="@color/ax_row_line" /></shape>
++    </item>
++</ripple>
+diff --git a/res/drawable-v36/settingslib_round_background_center_selected.xml b/res/drawable-v36/settingslib_round_background_center_selected.xml
+new file mode 100644
+index 00000000000..e81e57d2846
+--- /dev/null
++++ b/res/drawable-v36/settingslib_round_background_center_selected.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- StarkOS v25: One UI style Settings. Overrides the SettingsLib resource of the same name, for this app only. -->
++<ripple xmlns:android="http://schemas.android.com/apk/res/android"
++    android:color="?android:colorControlHighlight"
++    android:paddingStart="32dp"
++    android:paddingEnd="32dp">
++    <item android:start="?android:attr/listPreferredItemPaddingStart" android:end="?android:attr/listPreferredItemPaddingEnd">
++        <shape><solid android:color="@color/settingslib_materialColorSecondaryContainer" /><corners android:topLeftRadius="0dp" android:topRightRadius="0dp" android:bottomLeftRadius="0dp" android:bottomRightRadius="0dp" /></shape>
++    </item>
++    <item android:gravity="bottom|fill_horizontal" android:height="1dp" android:start="32dp" android:end="32dp">
++        <shape><solid android:color="@color/ax_row_line" /></shape>
++    </item>
++</ripple>
+diff --git a/res/drawable-v36/settingslib_round_background_highlighted.xml b/res/drawable-v36/settingslib_round_background_highlighted.xml
+new file mode 100644
+index 00000000000..cc533f0e993
+--- /dev/null
++++ b/res/drawable-v36/settingslib_round_background_highlighted.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- StarkOS v25: One UI style Settings. Overrides the SettingsLib resource of the same name, for this app only. -->
++<ripple xmlns:android="http://schemas.android.com/apk/res/android"
++    android:color="?android:colorControlHighlight"
++    android:paddingStart="32dp"
++    android:paddingEnd="32dp">
++    <item android:start="?android:attr/listPreferredItemPaddingStart" android:end="?android:attr/listPreferredItemPaddingEnd">
++        <shape><solid android:color="@color/settingslib_materialColorSecondaryContainer" /><corners android:topLeftRadius="@dimen/settingslib_preference_corner_radius" android:topRightRadius="@dimen/settingslib_preference_corner_radius" android:bottomLeftRadius="@dimen/settingslib_preference_corner_radius" android:bottomRightRadius="@dimen/settingslib_preference_corner_radius" /></shape>
++    </item>
++</ripple>
+diff --git a/res/drawable-v36/settingslib_round_background_selected.xml b/res/drawable-v36/settingslib_round_background_selected.xml
+new file mode 100644
+index 00000000000..cc533f0e993
+--- /dev/null
++++ b/res/drawable-v36/settingslib_round_background_selected.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- StarkOS v25: One UI style Settings. Overrides the SettingsLib resource of the same name, for this app only. -->
++<ripple xmlns:android="http://schemas.android.com/apk/res/android"
++    android:color="?android:colorControlHighlight"
++    android:paddingStart="32dp"
++    android:paddingEnd="32dp">
++    <item android:start="?android:attr/listPreferredItemPaddingStart" android:end="?android:attr/listPreferredItemPaddingEnd">
++        <shape><solid android:color="@color/settingslib_materialColorSecondaryContainer" /><corners android:topLeftRadius="@dimen/settingslib_preference_corner_radius" android:topRightRadius="@dimen/settingslib_preference_corner_radius" android:bottomLeftRadius="@dimen/settingslib_preference_corner_radius" android:bottomRightRadius="@dimen/settingslib_preference_corner_radius" /></shape>
++    </item>
++</ripple>
+diff --git a/res/drawable-v36/settingslib_round_background_top.xml b/res/drawable-v36/settingslib_round_background_top.xml
+new file mode 100644
+index 00000000000..818571f19df
+--- /dev/null
++++ b/res/drawable-v36/settingslib_round_background_top.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- StarkOS v25: One UI style Settings. Overrides the SettingsLib resource of the same name, for this app only. -->
++<ripple xmlns:android="http://schemas.android.com/apk/res/android"
++    android:color="?android:colorControlHighlight"
++    android:paddingStart="32dp"
++    android:paddingEnd="32dp">
++    <item android:start="?android:attr/listPreferredItemPaddingStart" android:end="?android:attr/listPreferredItemPaddingEnd">
++        <shape><solid android:color="@color/settingslib_materialColorSurfaceBright" /><corners android:topLeftRadius="@dimen/settingslib_preference_corner_radius" android:topRightRadius="@dimen/settingslib_preference_corner_radius" android:bottomLeftRadius="0dp" android:bottomRightRadius="0dp" /></shape>
++    </item>
++    <item android:gravity="bottom|fill_horizontal" android:height="1dp" android:start="32dp" android:end="32dp">
++        <shape><solid android:color="@color/ax_row_line" /></shape>
++    </item>
++</ripple>
+diff --git a/res/drawable-v36/settingslib_round_background_top_highlighted.xml b/res/drawable-v36/settingslib_round_background_top_highlighted.xml
+new file mode 100644
+index 00000000000..167aa335bd8
+--- /dev/null
++++ b/res/drawable-v36/settingslib_round_background_top_highlighted.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- StarkOS v25: One UI style Settings. Overrides the SettingsLib resource of the same name, for this app only. -->
++<ripple xmlns:android="http://schemas.android.com/apk/res/android"
++    android:color="?android:colorControlHighlight"
++    android:paddingStart="32dp"
++    android:paddingEnd="32dp">
++    <item android:start="?android:attr/listPreferredItemPaddingStart" android:end="?android:attr/listPreferredItemPaddingEnd">
++        <shape><solid android:color="@color/settingslib_materialColorSecondaryContainer" /><corners android:topLeftRadius="@dimen/settingslib_preference_corner_radius" android:topRightRadius="@dimen/settingslib_preference_corner_radius" android:bottomLeftRadius="0dp" android:bottomRightRadius="0dp" /></shape>
++    </item>
++    <item android:gravity="bottom|fill_horizontal" android:height="1dp" android:start="32dp" android:end="32dp">
++        <shape><solid android:color="@color/ax_row_line" /></shape>
++    </item>
++</ripple>
+diff --git a/res/drawable-v36/settingslib_round_background_top_selected.xml b/res/drawable-v36/settingslib_round_background_top_selected.xml
+new file mode 100644
+index 00000000000..167aa335bd8
+--- /dev/null
++++ b/res/drawable-v36/settingslib_round_background_top_selected.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- StarkOS v25: One UI style Settings. Overrides the SettingsLib resource of the same name, for this app only. -->
++<ripple xmlns:android="http://schemas.android.com/apk/res/android"
++    android:color="?android:colorControlHighlight"
++    android:paddingStart="32dp"
++    android:paddingEnd="32dp">
++    <item android:start="?android:attr/listPreferredItemPaddingStart" android:end="?android:attr/listPreferredItemPaddingEnd">
++        <shape><solid android:color="@color/settingslib_materialColorSecondaryContainer" /><corners android:topLeftRadius="@dimen/settingslib_preference_corner_radius" android:topRightRadius="@dimen/settingslib_preference_corner_radius" android:bottomLeftRadius="0dp" android:bottomRightRadius="0dp" /></shape>
++    </item>
++    <item android:gravity="bottom|fill_horizontal" android:height="1dp" android:start="32dp" android:end="32dp">
++        <shape><solid android:color="@color/ax_row_line" /></shape>
++    </item>
++</ripple>
+diff --git a/res/drawable/ax_chevron.xml b/res/drawable/ax_chevron.xml
+new file mode 100644
+index 00000000000..9e1df7a8e27
+--- /dev/null
++++ b/res/drawable/ax_chevron.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- StarkOS v25: One UI style Settings. Overrides the SettingsLib resource of the same name, for this app only. -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="18dp" android:height="18dp" android:viewportWidth="24" android:viewportHeight="24" android:autoMirrored="true">
++    <path android:pathData="M9,5l7,7l-7,7" android:strokeWidth="2.2" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeColor="@color/settingslib_materialColorOnSurfaceVariant" />
++</vector>
+diff --git a/res/drawable/ax_switch_thumb.xml b/res/drawable/ax_switch_thumb.xml
+new file mode 100644
+index 00000000000..d47de138ebc
+--- /dev/null
++++ b/res/drawable/ax_switch_thumb.xml
+@@ -0,0 +1,7 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- StarkOS v25: One UI style Settings. Overrides the SettingsLib resource of the same name, for this app only. -->
++<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:width="24dp" android:height="24dp" android:start="3dp" android:end="3dp" android:top="3dp" android:bottom="3dp">
++        <shape android:shape="oval"><size android:width="24dp" android:height="24dp" /><solid android:color="@color/ax_switch_thumb" /></shape>
++    </item>
++</layer-list>
+diff --git a/res/drawable/ax_switch_track.xml b/res/drawable/ax_switch_track.xml
+new file mode 100644
+index 00000000000..b1a44c6157b
+--- /dev/null
++++ b/res/drawable/ax_switch_track.xml
+@@ -0,0 +1,7 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- StarkOS v25: One UI style Settings. Overrides the SettingsLib resource of the same name, for this app only. -->
++<shape xmlns:android="http://schemas.android.com/apk/res/android">
++    <size android:width="50dp" android:height="30dp" />
++    <corners android:radius="15dp" />
++    <solid android:color="@color/ax_switch_track" />
++</shape>
+diff --git a/res/drawable/ax_tick.xml b/res/drawable/ax_tick.xml
+new file mode 100644
+index 00000000000..d6d3c41cf26
+--- /dev/null
++++ b/res/drawable/ax_tick.xml
+@@ -0,0 +1,12 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- StarkOS v25: One UI style Settings. Overrides the SettingsLib resource of the same name, for this app only. -->
++<selector xmlns:android="http://schemas.android.com/apk/res/android">
++    <item android:state_checked="true">
++        <vector android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
++            <path android:pathData="M5,12.5l4.5,4.5L19,7.5" android:strokeWidth="2.4" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeColor="@color/settingslib_materialColorPrimary" />
++        </vector>
++    </item>
++    <item>
++        <shape><size android:width="24dp" android:height="24dp" /><solid android:color="@android:color/transparent" /></shape>
++    </item>
++</selector>
+diff --git a/res/drawable/ic_homepage_about.xml b/res/drawable/ic_homepage_about.xml
+index 838526a10c9..f3953d9eb5f 100644
+--- a/res/drawable/ic_homepage_about.xml
++++ b/res/drawable/ic_homepage_about.xml
+@@ -18,10 +18,11 @@
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+     <item>
+-        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
+-            android:width="@dimen/dashboard_tile_image_size"
+-            android:height="@dimen/dashboard_tile_image_size"
+-            android:color="@color/homepage_about_background" />
++        <shape android:shape="rectangle">
++            <size android:width="@dimen/dashboard_tile_image_size" android:height="@dimen/dashboard_tile_image_size" />
++            <corners android:radius="13dp" />
++            <solid android:color="@color/homepage_about_background" />
++        </shape>
+     </item>
+ 
+     <item
+diff --git a/res/drawable/ic_homepage_accessibility.xml b/res/drawable/ic_homepage_accessibility.xml
+index cad8a6586f4..9d3088d2b69 100644
+--- a/res/drawable/ic_homepage_accessibility.xml
++++ b/res/drawable/ic_homepage_accessibility.xml
+@@ -18,10 +18,11 @@
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+     <item>
+-        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
+-            android:width="@dimen/dashboard_tile_image_size"
+-            android:height="@dimen/dashboard_tile_image_size"
+-            android:color="@color/homepage_accessibility_background" />
++        <shape android:shape="rectangle">
++            <size android:width="@dimen/dashboard_tile_image_size" android:height="@dimen/dashboard_tile_image_size" />
++            <corners android:radius="13dp" />
++            <solid android:color="@color/homepage_accessibility_background" />
++        </shape>
+     </item>
+ 
+     <item
+diff --git a/res/drawable/ic_homepage_accounts.xml b/res/drawable/ic_homepage_accounts.xml
+index 5fa3fc524a7..d56aa442745 100644
+--- a/res/drawable/ic_homepage_accounts.xml
++++ b/res/drawable/ic_homepage_accounts.xml
+@@ -18,10 +18,11 @@
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+     <item>
+-        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
+-            android:width="@dimen/dashboard_tile_image_size"
+-            android:height="@dimen/dashboard_tile_image_size"
+-            android:color="@color/homepage_accounts_background" />
++        <shape android:shape="rectangle">
++            <size android:width="@dimen/dashboard_tile_image_size" android:height="@dimen/dashboard_tile_image_size" />
++            <corners android:radius="13dp" />
++            <solid android:color="@color/homepage_accounts_background" />
++        </shape>
+     </item>
+ 
+     <item
+diff --git a/res/drawable/ic_homepage_accounts_and_backup.xml b/res/drawable/ic_homepage_accounts_and_backup.xml
+index 990e227fdd5..75fd3fd119a 100644
+--- a/res/drawable/ic_homepage_accounts_and_backup.xml
++++ b/res/drawable/ic_homepage_accounts_and_backup.xml
+@@ -18,10 +18,11 @@
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+     <item>
+-        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
+-            android:width="@dimen/dashboard_tile_image_size"
+-            android:height="@dimen/dashboard_tile_image_size"
+-            android:color="@color/homepage_accounts_background" />
++        <shape android:shape="rectangle">
++            <size android:width="@dimen/dashboard_tile_image_size" android:height="@dimen/dashboard_tile_image_size" />
++            <corners android:radius="13dp" />
++            <solid android:color="@color/homepage_accounts_background" />
++        </shape>
+     </item>
+ 
+     <item
+diff --git a/res/drawable/ic_homepage_apps.xml b/res/drawable/ic_homepage_apps.xml
+index 9ebfdf0ef39..ccb9a83dfc5 100644
+--- a/res/drawable/ic_homepage_apps.xml
++++ b/res/drawable/ic_homepage_apps.xml
+@@ -18,10 +18,11 @@
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+     <item>
+-        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
+-            android:width="@dimen/dashboard_tile_image_size"
+-            android:height="@dimen/dashboard_tile_image_size"
+-            android:color="@color/homepage_apps_background" />
++        <shape android:shape="rectangle">
++            <size android:width="@dimen/dashboard_tile_image_size" android:height="@dimen/dashboard_tile_image_size" />
++            <corners android:radius="13dp" />
++            <solid android:color="@color/homepage_apps_background" />
++        </shape>
+     </item>
+ 
+     <item
+diff --git a/res/drawable/ic_homepage_battery.xml b/res/drawable/ic_homepage_battery.xml
+index d9b5658c5ba..5e52a62522f 100644
+--- a/res/drawable/ic_homepage_battery.xml
++++ b/res/drawable/ic_homepage_battery.xml
+@@ -18,10 +18,11 @@
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+     <item>
+-        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
+-            android:width="@dimen/dashboard_tile_image_size"
+-            android:height="@dimen/dashboard_tile_image_size"
+-            android:color="@color/homepage_battery_background" />
++        <shape android:shape="rectangle">
++            <size android:width="@dimen/dashboard_tile_image_size" android:height="@dimen/dashboard_tile_image_size" />
++            <corners android:radius="13dp" />
++            <solid android:color="@color/homepage_battery_background" />
++        </shape>
+     </item>
+ 
+     <item
+diff --git a/res/drawable/ic_homepage_connected_device.xml b/res/drawable/ic_homepage_connected_device.xml
+index 42947edf796..0b62872d95a 100644
+--- a/res/drawable/ic_homepage_connected_device.xml
++++ b/res/drawable/ic_homepage_connected_device.xml
+@@ -18,10 +18,11 @@
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+     <item>
+-        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
+-            android:width="@dimen/dashboard_tile_image_size"
+-            android:height="@dimen/dashboard_tile_image_size"
+-            android:color="@color/homepage_connected_device_background" />
++        <shape android:shape="rectangle">
++            <size android:width="@dimen/dashboard_tile_image_size" android:height="@dimen/dashboard_tile_image_size" />
++            <corners android:radius="13dp" />
++            <solid android:color="@color/homepage_connected_device_background" />
++        </shape>
+     </item>
+ 
+     <item
+diff --git a/res/drawable/ic_homepage_data_usage.xml b/res/drawable/ic_homepage_data_usage.xml
+index 6d1227bfc11..a4b63618692 100644
+--- a/res/drawable/ic_homepage_data_usage.xml
++++ b/res/drawable/ic_homepage_data_usage.xml
+@@ -18,10 +18,11 @@
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+     <item>
+-        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
+-            android:width="@dimen/dashboard_tile_image_size"
+-            android:height="@dimen/dashboard_tile_image_size"
+-            android:color="@color/homepage_network_background" />
++        <shape android:shape="rectangle">
++            <size android:width="@dimen/dashboard_tile_image_size" android:height="@dimen/dashboard_tile_image_size" />
++            <corners android:radius="13dp" />
++            <solid android:color="@color/homepage_network_background" />
++        </shape>
+     </item>
+ 
+     <item
+diff --git a/res/drawable/ic_homepage_device.xml b/res/drawable/ic_homepage_device.xml
+index 5e873cdd762..b091fe28a50 100644
+--- a/res/drawable/ic_homepage_device.xml
++++ b/res/drawable/ic_homepage_device.xml
+@@ -18,10 +18,11 @@
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+     <!-- TODO: b/448125141 - Update the icon and color. -->
+     <item>
+-        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
+-            android:width="@dimen/dashboard_tile_image_size"
+-            android:height="@dimen/dashboard_tile_image_size"
+-            android:color="@color/homepage_device_background" />
++        <shape android:shape="rectangle">
++            <size android:width="@dimen/dashboard_tile_image_size" android:height="@dimen/dashboard_tile_image_size" />
++            <corners android:radius="13dp" />
++            <solid android:color="@color/homepage_device_background" />
++        </shape>
+     </item>
+ 
+     <item
+diff --git a/res/drawable/ic_homepage_display.xml b/res/drawable/ic_homepage_display.xml
+index 175bd4d4542..727d3691b47 100644
+--- a/res/drawable/ic_homepage_display.xml
++++ b/res/drawable/ic_homepage_display.xml
+@@ -18,10 +18,11 @@
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+     <item>
+-        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
+-            android:width="@dimen/dashboard_tile_image_size"
+-            android:height="@dimen/dashboard_tile_image_size"
+-            android:color="@color/homepage_display_background" />
++        <shape android:shape="rectangle">
++            <size android:width="@dimen/dashboard_tile_image_size" android:height="@dimen/dashboard_tile_image_size" />
++            <corners android:radius="13dp" />
++            <solid android:color="@color/homepage_display_background" />
++        </shape>
+     </item>
+ 
+     <item
+diff --git a/res/drawable/ic_homepage_emergency.xml b/res/drawable/ic_homepage_emergency.xml
+index a18b738187b..81f48482eee 100644
+--- a/res/drawable/ic_homepage_emergency.xml
++++ b/res/drawable/ic_homepage_emergency.xml
+@@ -18,10 +18,11 @@
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+     <item>
+-        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
+-            android:width="@dimen/dashboard_tile_image_size"
+-            android:height="@dimen/dashboard_tile_image_size"
+-            android:color="@color/homepage_safety_background" />
++        <shape android:shape="rectangle">
++            <size android:width="@dimen/dashboard_tile_image_size" android:height="@dimen/dashboard_tile_image_size" />
++            <corners android:radius="13dp" />
++            <solid android:color="@color/homepage_safety_background" />
++        </shape>
+     </item>
+ 
+     <item
+diff --git a/res/drawable/ic_homepage_hub_mode.xml b/res/drawable/ic_homepage_hub_mode.xml
+index d887a7adea3..989ce8803d5 100644
+--- a/res/drawable/ic_homepage_hub_mode.xml
++++ b/res/drawable/ic_homepage_hub_mode.xml
+@@ -18,10 +18,11 @@
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+     <item>
+-        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
+-            android:width="@dimen/dashboard_tile_image_size"
+-            android:height="@dimen/dashboard_tile_image_size"
+-            android:color="@color/homepage_hub_mode_background" />
++        <shape android:shape="rectangle">
++            <size android:width="@dimen/dashboard_tile_image_size" android:height="@dimen/dashboard_tile_image_size" />
++            <corners android:radius="13dp" />
++            <solid android:color="@color/homepage_hub_mode_background" />
++        </shape>
+     </item>
+ 
+     <item
+diff --git a/res/drawable/ic_homepage_location.xml b/res/drawable/ic_homepage_location.xml
+index 13cb0e6b1cd..1a75333c8eb 100644
+--- a/res/drawable/ic_homepage_location.xml
++++ b/res/drawable/ic_homepage_location.xml
+@@ -18,10 +18,11 @@
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+     <item>
+-        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
+-            android:width="@dimen/dashboard_tile_image_size"
+-            android:height="@dimen/dashboard_tile_image_size"
+-            android:color="@color/homepage_location_background" />
++        <shape android:shape="rectangle">
++            <size android:width="@dimen/dashboard_tile_image_size" android:height="@dimen/dashboard_tile_image_size" />
++            <corners android:radius="13dp" />
++            <solid android:color="@color/homepage_location_background" />
++        </shape>
+     </item>
+ 
+     <item
+diff --git a/res/drawable/ic_homepage_modes.xml b/res/drawable/ic_homepage_modes.xml
+index 47f0cdbdc08..9fef0f5c1fb 100644
+--- a/res/drawable/ic_homepage_modes.xml
++++ b/res/drawable/ic_homepage_modes.xml
+@@ -18,10 +18,11 @@
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+     <item>
+-        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
+-            android:width="@dimen/dashboard_tile_image_size"
+-            android:height="@dimen/dashboard_tile_image_size"
+-            android:color="@color/homepage_modes_background" />
++        <shape android:shape="rectangle">
++            <size android:width="@dimen/dashboard_tile_image_size" android:height="@dimen/dashboard_tile_image_size" />
++            <corners android:radius="13dp" />
++            <solid android:color="@color/homepage_modes_background" />
++        </shape>
+     </item>
+ 
+     <item
+diff --git a/res/drawable/ic_homepage_network.xml b/res/drawable/ic_homepage_network.xml
+index adf717f1f77..9406c60b062 100644
+--- a/res/drawable/ic_homepage_network.xml
++++ b/res/drawable/ic_homepage_network.xml
+@@ -18,10 +18,11 @@
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+     <item>
+-        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
+-            android:width="@dimen/dashboard_tile_image_size"
+-            android:height="@dimen/dashboard_tile_image_size"
+-            android:color="@color/homepage_network_background" />
++        <shape android:shape="rectangle">
++            <size android:width="@dimen/dashboard_tile_image_size" android:height="@dimen/dashboard_tile_image_size" />
++            <corners android:radius="13dp" />
++            <solid android:color="@color/homepage_network_background" />
++        </shape>
+     </item>
+ 
+     <item
+diff --git a/res/drawable/ic_homepage_night_display.xml b/res/drawable/ic_homepage_night_display.xml
+index bfd6269c37e..064ec4c97a2 100644
+--- a/res/drawable/ic_homepage_night_display.xml
++++ b/res/drawable/ic_homepage_night_display.xml
+@@ -18,10 +18,11 @@
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+     <item>
+-        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
+-            android:width="@dimen/dashboard_tile_image_size"
+-            android:height="@dimen/dashboard_tile_image_size"
+-            android:color="@color/homepage_generic_icon_background" />
++        <shape android:shape="rectangle">
++            <size android:width="@dimen/dashboard_tile_image_size" android:height="@dimen/dashboard_tile_image_size" />
++            <corners android:radius="13dp" />
++            <solid android:color="@color/homepage_generic_icon_background" />
++        </shape>
+     </item>
+ 
+     <item
+diff --git a/res/drawable/ic_homepage_notification.xml b/res/drawable/ic_homepage_notification.xml
+index 7723d210777..4f5e47633b4 100644
+--- a/res/drawable/ic_homepage_notification.xml
++++ b/res/drawable/ic_homepage_notification.xml
+@@ -18,10 +18,11 @@
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+     <item>
+-        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
+-            android:width="@dimen/dashboard_tile_image_size"
+-            android:height="@dimen/dashboard_tile_image_size"
+-            android:color="@color/homepage_sound_background" />
++        <shape android:shape="rectangle">
++            <size android:width="@dimen/dashboard_tile_image_size" android:height="@dimen/dashboard_tile_image_size" />
++            <corners android:radius="13dp" />
++            <solid android:color="@color/homepage_sound_background" />
++        </shape>
+     </item>
+ 
+     <item
+diff --git a/res/drawable/ic_homepage_powerhub.xml b/res/drawable/ic_homepage_powerhub.xml
+index 3debf4186af..cf455341ee8 100644
+--- a/res/drawable/ic_homepage_powerhub.xml
++++ b/res/drawable/ic_homepage_powerhub.xml
+@@ -15,10 +15,11 @@
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+     <item>
+-        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
+-                android:width="@dimen/dashboard_tile_image_size"
+-                android:height="@dimen/dashboard_tile_image_size"
+-                android:color="@color/homepage_apps_background" />
++        <shape android:shape="rectangle">
++            <size android:width="@dimen/dashboard_tile_image_size" android:height="@dimen/dashboard_tile_image_size" />
++            <corners android:radius="13dp" />
++            <solid android:color="@color/homepage_apps_background" />
++        </shape>
+     </item>
+ 
+     <item
+diff --git a/res/drawable/ic_homepage_privacy.xml b/res/drawable/ic_homepage_privacy.xml
+index d0df6d6dd2d..7dcf0636c1f 100644
+--- a/res/drawable/ic_homepage_privacy.xml
++++ b/res/drawable/ic_homepage_privacy.xml
+@@ -18,10 +18,11 @@
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+     <item>
+-        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
+-            android:width="@dimen/dashboard_tile_image_size"
+-            android:height="@dimen/dashboard_tile_image_size"
+-            android:color="@color/homepage_security_background" />
++        <shape android:shape="rectangle">
++            <size android:width="@dimen/dashboard_tile_image_size" android:height="@dimen/dashboard_tile_image_size" />
++            <corners android:radius="13dp" />
++            <solid android:color="@color/homepage_security_background" />
++        </shape>
+     </item>
+ 
+     <item
+diff --git a/res/drawable/ic_homepage_safety_center.xml b/res/drawable/ic_homepage_safety_center.xml
+index 86210580baf..6ca81e5d189 100644
+--- a/res/drawable/ic_homepage_safety_center.xml
++++ b/res/drawable/ic_homepage_safety_center.xml
+@@ -18,10 +18,11 @@
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+     <item>
+-        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
+-            android:width="@dimen/dashboard_tile_image_size"
+-            android:height="@dimen/dashboard_tile_image_size"
+-            android:color="@color/homepage_security_background" />
++        <shape android:shape="rectangle">
++            <size android:width="@dimen/dashboard_tile_image_size" android:height="@dimen/dashboard_tile_image_size" />
++            <corners android:radius="13dp" />
++            <solid android:color="@color/homepage_security_background" />
++        </shape>
+     </item>
+ 
+     <item
+diff --git a/res/drawable/ic_homepage_security.xml b/res/drawable/ic_homepage_security.xml
+index c9df4adb714..a35333f0371 100644
+--- a/res/drawable/ic_homepage_security.xml
++++ b/res/drawable/ic_homepage_security.xml
+@@ -18,10 +18,11 @@
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+     <item>
+-        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
+-            android:width="@dimen/dashboard_tile_image_size"
+-            android:height="@dimen/dashboard_tile_image_size"
+-            android:color="@color/homepage_security_background" />
++        <shape android:shape="rectangle">
++            <size android:width="@dimen/dashboard_tile_image_size" android:height="@dimen/dashboard_tile_image_size" />
++            <corners android:radius="13dp" />
++            <solid android:color="@color/homepage_security_background" />
++        </shape>
+     </item>
+ 
+     <item
+diff --git a/res/drawable/ic_homepage_sound.xml b/res/drawable/ic_homepage_sound.xml
+index f1ee284a381..f1d101a7a37 100644
+--- a/res/drawable/ic_homepage_sound.xml
++++ b/res/drawable/ic_homepage_sound.xml
+@@ -18,10 +18,11 @@
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+     <item>
+-        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
+-            android:width="@dimen/dashboard_tile_image_size"
+-            android:height="@dimen/dashboard_tile_image_size"
+-            android:color="@color/homepage_sound_background" />
++        <shape android:shape="rectangle">
++            <size android:width="@dimen/dashboard_tile_image_size" android:height="@dimen/dashboard_tile_image_size" />
++            <corners android:radius="13dp" />
++            <solid android:color="@color/homepage_sound_background" />
++        </shape>
+     </item>
+ 
+     <item
+diff --git a/res/drawable/ic_homepage_storage.xml b/res/drawable/ic_homepage_storage.xml
+index 4182e9f8b16..f770f9e2df0 100644
+--- a/res/drawable/ic_homepage_storage.xml
++++ b/res/drawable/ic_homepage_storage.xml
+@@ -18,10 +18,11 @@
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+     <item>
+-        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
+-            android:width="@dimen/dashboard_tile_image_size"
+-            android:height="@dimen/dashboard_tile_image_size"
+-            android:color="@color/homepage_storage_background" />
++        <shape android:shape="rectangle">
++            <size android:width="@dimen/dashboard_tile_image_size" android:height="@dimen/dashboard_tile_image_size" />
++            <corners android:radius="13dp" />
++            <solid android:color="@color/homepage_storage_background" />
++        </shape>
+     </item>
+ 
+     <item
+diff --git a/res/drawable/ic_homepage_supervision.xml b/res/drawable/ic_homepage_supervision.xml
+index 4db57c0e613..fce55d5a6ad 100644
+--- a/res/drawable/ic_homepage_supervision.xml
++++ b/res/drawable/ic_homepage_supervision.xml
+@@ -18,10 +18,11 @@
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+     <item>
+-        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
+-            android:width="@dimen/dashboard_tile_image_size"
+-            android:height="@dimen/dashboard_tile_image_size"
+-            android:color="@color/homepage_supervision_background" />
++        <shape android:shape="rectangle">
++            <size android:width="@dimen/dashboard_tile_image_size" android:height="@dimen/dashboard_tile_image_size" />
++            <corners android:radius="13dp" />
++            <solid android:color="@color/homepage_supervision_background" />
++        </shape>
+     </item>
+ 
+     <item
+diff --git a/res/drawable/ic_homepage_support.xml b/res/drawable/ic_homepage_support.xml
+index ea4d12ba117..96438b7ab6f 100644
+--- a/res/drawable/ic_homepage_support.xml
++++ b/res/drawable/ic_homepage_support.xml
+@@ -18,10 +18,11 @@
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+     <item>
+-        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
+-            android:width="@dimen/dashboard_tile_image_size"
+-            android:height="@dimen/dashboard_tile_image_size"
+-            android:color="@color/homepage_support_background" />
++        <shape android:shape="rectangle">
++            <size android:width="@dimen/dashboard_tile_image_size" android:height="@dimen/dashboard_tile_image_size" />
++            <corners android:radius="13dp" />
++            <solid android:color="@color/homepage_support_background" />
++        </shape>
+     </item>
+ 
+     <item
+diff --git a/res/drawable/ic_homepage_system_dashboard.xml b/res/drawable/ic_homepage_system_dashboard.xml
+index 77038d25782..0fe95152b29 100644
+--- a/res/drawable/ic_homepage_system_dashboard.xml
++++ b/res/drawable/ic_homepage_system_dashboard.xml
+@@ -18,10 +18,11 @@
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+     <item>
+-        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
+-            android:width="@dimen/dashboard_tile_image_size"
+-            android:height="@dimen/dashboard_tile_image_size"
+-            android:color="@color/homepage_system_background" />
++        <shape android:shape="rectangle">
++            <size android:width="@dimen/dashboard_tile_image_size" android:height="@dimen/dashboard_tile_image_size" />
++            <corners android:radius="13dp" />
++            <solid android:color="@color/homepage_system_background" />
++        </shape>
+     </item>
+ 
+     <item
+diff --git a/res/drawable/ic_homepage_vpn.xml b/res/drawable/ic_homepage_vpn.xml
+index d1fba0ede6a..dd9621e01e0 100644
+--- a/res/drawable/ic_homepage_vpn.xml
++++ b/res/drawable/ic_homepage_vpn.xml
+@@ -18,10 +18,11 @@
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+     <item>
+-        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
+-            android:width="@dimen/dashboard_tile_image_size"
+-            android:height="@dimen/dashboard_tile_image_size"
+-            android:color="@color/homepage_network_background" />
++        <shape android:shape="rectangle">
++            <size android:width="@dimen/dashboard_tile_image_size" android:height="@dimen/dashboard_tile_image_size" />
++            <corners android:radius="13dp" />
++            <solid android:color="@color/homepage_network_background" />
++        </shape>
+     </item>
+ 
+     <item
+diff --git a/res/drawable/ic_homepage_wallpaper.xml b/res/drawable/ic_homepage_wallpaper.xml
+index 96280ba5801..c522bdf1a8b 100644
+--- a/res/drawable/ic_homepage_wallpaper.xml
++++ b/res/drawable/ic_homepage_wallpaper.xml
+@@ -18,10 +18,11 @@
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+     <item>
+-        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
+-            android:width="@dimen/dashboard_tile_image_size"
+-            android:height="@dimen/dashboard_tile_image_size"
+-            android:color="@color/homepage_wallpaper_background" />
++        <shape android:shape="rectangle">
++            <size android:width="@dimen/dashboard_tile_image_size" android:height="@dimen/dashboard_tile_image_size" />
++            <corners android:radius="13dp" />
++            <solid android:color="@color/homepage_wallpaper_background" />
++        </shape>
+     </item>
+ 
+     <item
+diff --git a/res/drawable/ic_homepage_wifi_tethering.xml b/res/drawable/ic_homepage_wifi_tethering.xml
+index fd4c0511476..375ccdae614 100644
+--- a/res/drawable/ic_homepage_wifi_tethering.xml
++++ b/res/drawable/ic_homepage_wifi_tethering.xml
+@@ -18,10 +18,11 @@
+ <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+ 
+     <item>
+-        <com.android.settingslib.widget.AdaptiveIconShapeDrawable
+-            android:width="@dimen/dashboard_tile_image_size"
+-            android:height="@dimen/dashboard_tile_image_size"
+-            android:color="@color/homepage_network_background" />
++        <shape android:shape="rectangle">
++            <size android:width="@dimen/dashboard_tile_image_size" android:height="@dimen/dashboard_tile_image_size" />
++            <corners android:radius="13dp" />
++            <solid android:color="@color/homepage_network_background" />
++        </shape>
+     </item>
+ 
+     <item
+diff --git a/res/drawable/search_bar_selected_background.xml b/res/drawable/search_bar_selected_background.xml
+index a1299c5969b..2c319d62ac6 100644
+--- a/res/drawable/search_bar_selected_background.xml
++++ b/res/drawable/search_bar_selected_background.xml
+@@ -16,5 +16,5 @@
+ 
+ <ripple xmlns:android="http://schemas.android.com/apk/res/android"
+         android:color="?android:attr/colorControlHighlight">
+-    <item android:drawable="@color/settingslib_materialColorSurfaceContainerLowest"/>
++    <item android:drawable="@color/settingslib_materialColorSurfaceBright"/>
+ </ripple>
+diff --git a/res/layout-v36/settingslib_expressive_collapsing_toolbar_content_layout.xml b/res/layout-v36/settingslib_expressive_collapsing_toolbar_content_layout.xml
+new file mode 100644
+index 00000000000..1237f42ecf6
+--- /dev/null
++++ b/res/layout-v36/settingslib_expressive_collapsing_toolbar_content_layout.xml
+@@ -0,0 +1,58 @@
++<?xml version="1.0" encoding="utf-8"?>
++<merge
++    xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:app="http://schemas.android.com/apk/res-auto">
++
++    <com.google.android.material.appbar.AppBarLayout
++        android:id="@+id/app_bar"
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:fitsSystemWindows="true"
++        android:outlineAmbientShadowColor="@android:color/transparent"
++        android:outlineSpotShadowColor="@android:color/transparent"
++        android:background="?android:attr/colorBackground"
++        android:touchscreenBlocksFocus="false"
++        app:expanded="true"
++        android:theme="@style/SettingsLibTheme.CollapsingToolbar.Expressive">
++
++        <com.google.android.material.appbar.CollapsingToolbarLayout
++            android:id="@+id/collapsing_toolbar"
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            app:titleEnabled="false"
++            app:forceApplySystemWindowInsetTop="true"
++            app:layout_scrollFlags="noScroll"
++            app:toolbarId="@id/action_bar"
++            app:maxLines="2"
++            style="@style/SettingsLibCollapsingToolbarLayoutStyle.Expressive">
++
++            <Toolbar
++                android:id="@+id/action_bar"
++                android:layout_width="match_parent"
++                android:layout_height="68dp"
++                android:titleTextAppearance="@style/AxToolbarTitle"
++                android:contentInsetStartWithNavigation="0dp"
++                android:paddingTop="6dp"
++                android:paddingBottom="6dp"
++                android:layout_marginStart="@dimen/settingslib_expressive_space_extrasmall4"
++                android:paddingStart="@dimen/settingslib_expressive_space_extrasmall4"
++                android:theme="?android:attr/actionBarTheme"
++                android:transitionName="shared_element_view"
++                android:nextFocusForward="@+id/content_frame"
++                android:touchscreenBlocksFocus="false"
++                app:layout_collapseMode="pin">
++
++                <include layout="@layout/settingslib_expressive_toolbar_buttons"/>
++            </Toolbar>
++
++        </com.google.android.material.appbar.CollapsingToolbarLayout>
++    </com.google.android.material.appbar.AppBarLayout>
++
++    <FrameLayout
++        android:id="@+id/content_frame"
++        android:layout_width="match_parent"
++        android:layout_height="match_parent"
++        app:layout_behavior="@string/appbar_scrolling_view_behavior"/>
++
++    <include layout="@layout/settingslib_expressive_floating_toolbar_layout"/>
++</merge>
+diff --git a/res/layout-v36/settingslib_expressive_main_switch_bar.xml b/res/layout-v36/settingslib_expressive_main_switch_bar.xml
+new file mode 100644
+index 00000000000..e47773f228d
+--- /dev/null
++++ b/res/layout-v36/settingslib_expressive_main_switch_bar.xml
+@@ -0,0 +1,58 @@
++<?xml version="1.0" encoding="utf-8"?>
++
++<LinearLayout
++    xmlns:android="http://schemas.android.com/apk/res/android"
++    android:layout_height="wrap_content"
++    android:layout_width="match_parent"
++    android:minHeight="?android:attr/listPreferredItemHeight"
++    android:paddingVertical="@dimen/settingslib_expressive_space_small1"
++    android:orientation="vertical">
++
++    <LinearLayout
++        android:id="@+id/frame"
++        android:minHeight="@dimen/settingslib_expressive_space_large3"
++        android:layout_height="wrap_content"
++        android:layout_width="match_parent"
++        android:paddingStart="16dp"
++        android:paddingEnd="16dp"
++        android:background="@drawable/settingslib_expressive_switch_bar_bg">
++
++        <RelativeLayout
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:layout_gravity="center_vertical"
++            android:layout_marginEnd="@dimen/settingslib_expressive_space_extrasmall4"
++            android:layout_marginVertical="@dimen/settingslib_expressive_space_small1"
++            android:layout_weight="1">
++
++            <TextView
++                android:id="@+id/switch_text"
++                android:layout_width="wrap_content"
++                android:layout_height="wrap_content"
++                android:layout_gravity="start"
++                android:ellipsize="end"
++                android:textAlignment="viewStart"
++                android:textAppearance="@style/TextAppearance.SettingsLib.TitleMedium.Emphasized"
++                android:textColor="@color/settingslib_expressive_color_main_switch_text" />
++
++            <TextView
++                android:id="@+id/switch_summary"
++                android:layout_width="wrap_content"
++                android:layout_height="wrap_content"
++                android:layout_alignLeft="@id/switch_text"
++                android:layout_alignStart="@id/switch_text"
++                android:layout_below="@id/switch_text"
++                android:layout_gravity="start"
++                android:textAlignment="viewStart"
++                android:textAppearance="@style/TextAppearance.SettingsLib.LabelMedium"
++                android:textColor="@color/settingslib_expressive_color_main_switch_text"
++                android:visibility="gone" />
++        </RelativeLayout>
++
++        <com.google.android.material.materialswitch.MaterialSwitch
++            android:theme="@style/Theme.Material3.DynamicColors.DayNight"
++            android:id="@android:id/switch_widget"
++            style="@style/SettingslibMainSwitchStyle.Expressive" />
++    </LinearLayout>
++
++</LinearLayout>
+\ No newline at end of file
+diff --git a/res/layout-v36/settingslib_expressive_preference.xml b/res/layout-v36/settingslib_expressive_preference.xml
+new file mode 100644
+index 00000000000..a44007be002
+--- /dev/null
++++ b/res/layout-v36/settingslib_expressive_preference.xml
+@@ -0,0 +1,46 @@
++<?xml version="1.0" encoding="utf-8"?>
++
++<com.android.settingslib.widget.DrawableStateLinearLayout
++    xmlns:android="http://schemas.android.com/apk/res/android"
++    android:layout_width="match_parent"
++    android:layout_height="wrap_content"
++    android:orientation="vertical"
++    android:filterTouchesWhenObscured="false"
++    android:theme="?expressivePreferenceTheme"
++    style="?expressivePreferenceRootLayoutStyle">
++
++    <LinearLayout
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:gravity="center_vertical"
++        android:minHeight="62dp"
++        android:baselineAligned="false"
++        android:orientation="horizontal"
++        android:clipToPadding="false">
++
++        <include layout="@layout/settingslib_expressive_preference_icon_frame"/>
++        <include layout="@layout/settingslib_expressive_preference_text_frame"/>
++
++                <LinearLayout
++            android:id="@android:id/widget_frame"
++            android:layout_width="wrap_content"
++            android:layout_height="match_parent"
++            android:gravity="center"
++            android:minWidth="@dimen/settingslib_expressive_space_medium3"
++            android:paddingStart="0dp"
++            android:paddingEnd="0dp"
++            android:orientation="vertical"/>
++
++        <ImageView
++            android:id="@+id/ax_chevron"
++            android:layout_width="wrap_content"
++            android:layout_height="wrap_content"
++            android:layout_marginStart="8dp"
++            android:importantForAccessibility="no"
++            android:src="@drawable/ax_chevron"
++            android:visibility="gone" />
++    </LinearLayout>
++
++    <include layout="@layout/settingslib_expressive_preference_footer"/>
++
++</com.android.settingslib.widget.DrawableStateLinearLayout>
+diff --git a/res/layout-v36/settingslib_expressive_support_toolbar.xml b/res/layout-v36/settingslib_expressive_support_toolbar.xml
+new file mode 100644
+index 00000000000..618c0b3379b
+--- /dev/null
++++ b/res/layout-v36/settingslib_expressive_support_toolbar.xml
+@@ -0,0 +1,21 @@
++<?xml version="1.0" encoding="utf-8"?>
++<androidx.appcompat.widget.Toolbar
++    xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:app="http://schemas.android.com/apk/res-auto"
++    android:id="@+id/support_action_bar"
++    android:layout_width="match_parent"
++    android:layout_height="68dp"
++    app:titleTextAppearance="@style/AxToolbarTitle"
++    app:contentInsetStartWithNavigation="0dp"
++                android:paddingTop="6dp"
++                android:paddingBottom="6dp"
++    android:layout_marginStart="@dimen/settingslib_expressive_space_extrasmall4"
++    android:paddingStart="@dimen/settingslib_expressive_space_extrasmall4"
++    android:theme="?android:attr/actionBarTheme"
++    android:transitionName="shared_element_view"
++    android:nextFocusForward="@+id/content_frame"
++    android:touchscreenBlocksFocus="false"
++    app:layout_collapseMode="pin">
++
++    <include layout="@layout/settingslib_expressive_toolbar_buttons"/>
++</androidx.appcompat.widget.Toolbar>
+\ No newline at end of file
+diff --git a/res/layout-v36/settingslib_expressive_support_toolbar_layout.xml b/res/layout-v36/settingslib_expressive_support_toolbar_layout.xml
+new file mode 100644
+index 00000000000..b002a36353b
+--- /dev/null
++++ b/res/layout-v36/settingslib_expressive_support_toolbar_layout.xml
+@@ -0,0 +1,40 @@
++<?xml version="1.0" encoding="utf-8"?>
++<merge
++    xmlns:android="http://schemas.android.com/apk/res/android"
++    xmlns:app="http://schemas.android.com/apk/res-auto">
++
++    <com.google.android.material.appbar.AppBarLayout
++        android:id="@+id/app_bar"
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:fitsSystemWindows="true"
++        android:outlineAmbientShadowColor="@android:color/transparent"
++        android:outlineSpotShadowColor="@android:color/transparent"
++        android:background="?android:attr/colorBackground"
++        android:touchscreenBlocksFocus="false"
++        app:expanded="false"
++        android:theme="@style/SettingsLibTheme.CollapsingToolbar.Expressive">
++
++        <com.google.android.material.appbar.CollapsingToolbarLayout
++            android:id="@+id/collapsing_toolbar"
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            app:titleEnabled="false"
++            app:forceApplySystemWindowInsetTop="true"
++            app:layout_scrollFlags="noScroll"
++            app:toolbarId="@id/action_bar"
++            app:maxLines="2"
++            style="@style/SettingsLibCollapsingToolbarLayoutStyle.Expressive">
++
++            <include layout="@layout/settingslib_expressive_support_toolbar"/>
++        </com.google.android.material.appbar.CollapsingToolbarLayout>
++    </com.google.android.material.appbar.AppBarLayout>
++
++    <FrameLayout
++        android:id="@+id/content_frame"
++        android:layout_width="match_parent"
++        android:layout_height="match_parent"
++        app:layout_behavior="@string/appbar_scrolling_view_behavior"/>
++
++    <include layout="@layout/settingslib_expressive_floating_toolbar_layout"/>
++</merge>
+diff --git a/res/layout-v36/settingslib_preference_selector_with_widget.xml b/res/layout-v36/settingslib_preference_selector_with_widget.xml
+new file mode 100644
+index 00000000000..a1e48136fbe
+--- /dev/null
++++ b/res/layout-v36/settingslib_preference_selector_with_widget.xml
+@@ -0,0 +1,46 @@
++<?xml version="1.0" encoding="utf-8"?>
++
++<com.android.settingslib.widget.DrawableStateLinearLayout
++    xmlns:android="http://schemas.android.com/apk/res/android"
++    android:layout_width="match_parent"
++    android:layout_height="wrap_content"
++    android:theme="?expressiveSelectorWithWidgetPreferenceTheme"
++    style="?expressiveSelectorWithWidgetPreferenceRootLayoutStyle">
++
++    <include layout="@layout/settingslib_expressive_preference_icon_frame" />
++
++    <LinearLayout style="?expressiveSelectorWithWidgetPreferenceTextContainerStyle">
++
++        <TextView
++            android:id="@android:id/title"
++            style="?expressiveSelectorWithWidgetPreferenceTitleStyle" />
++
++        <LinearLayout
++            android:id="@+id/summary_container"
++            style="?expressiveSelectorWithWidgetPreferenceSummaryContainerStyle">
++
++            <TextView
++                android:id="@android:id/summary"
++                style="?expressiveSelectorWithWidgetPreferenceSummaryStyle" />
++
++            <TextView
++                android:id="@+id/appendix"
++                style="?expressiveSelectorWithWidgetPreferenceAppendixStyle" />
++        </LinearLayout>
++    </LinearLayout>
++
++    <LinearLayout
++        android:id="@android:id/widget_frame"
++        style="?expressiveSelectorWithWidgetPreferenceWidgetFrameStyle" />
++
++    <LinearLayout
++        android:id="@+id/selector_extra_widget_container"
++        style="?expressiveSelectorWithWidgetPreferenceExtraWidgetContainerStyle">
++
++        <include layout="@layout/settingslib_expressive_two_target_divider" />
++
++        <ImageView
++            android:id="@+id/selector_extra_widget"
++            style="?expressiveSelectorWithWidgetPreferenceExtraWidgetImageStyle" />
++    </LinearLayout>
++</com.android.settingslib.widget.DrawableStateLinearLayout>
+diff --git a/res/layout/homepage_preference_expressive.xml b/res/layout/homepage_preference_expressive.xml
+index d0798bf6e3d..67ccc004e3f 100644
+--- a/res/layout/homepage_preference_expressive.xml
++++ b/res/layout/homepage_preference_expressive.xml
+@@ -1,19 +1,4 @@
+ <?xml version="1.0" encoding="utf-8"?>
+-<!--
+-  Copyright (C) 2025 The Android Open Source Project
+-
+-  Licensed under the Apache License, Version 2.0 (the "License");
+-  you may not use this file except in compliance with the License.
+-  You may obtain a copy of the License at
+-
+-       http://www.apache.org/licenses/LICENSE-2.0
+-
+-  Unless required by applicable law or agreed to in writing, software
+-  distributed under the License is distributed on an "AS IS" BASIS,
+-  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-  See the License for the specific language governing permissions and
+-  limitations under the License.
+-  -->
+ 
+ <LinearLayout
+     xmlns:android="http://schemas.android.com/apk/res/android"
+@@ -21,7 +6,7 @@
+     android:layout_height="wrap_content"
+     android:paddingStart="?android:attr/listPreferredItemPaddingStart"
+     android:paddingEnd="?android:attr/listPreferredItemPaddingEnd"
+-    android:minHeight="72dp"
++    android:minHeight="62dp"
+     android:gravity="center_vertical"
+     android:background="?android:attr/selectableItemBackground"
+     android:clipToPadding="false"
+@@ -50,8 +35,8 @@
+         android:layout_width="0dp"
+         android:layout_height="wrap_content"
+         android:layout_weight="1"
+-        android:paddingTop="16dp"
+-        android:paddingBottom="16dp"
++        android:paddingTop="11dp"
++        android:paddingBottom="11dp"
+         android:paddingStart="@dimen/homepage_preference_text_padding_start_expressive"
+         android:paddingEnd="16dp">
+ 
+@@ -74,7 +59,7 @@
+             android:layout_alignStart="@android:id/title"
+             android:layout_gravity="start"
+             android:textAlignment="viewStart"
+-            android:textAppearance="?android:attr/textAppearanceSmall"
++            android:textAppearance="?android:attr/textAppearanceListItemSecondary"
+             android:textColor="@color/settingslib_text_color_secondary"
+             android:maxLines="4"
+             style="@style/PreferenceSummaryTextStyle"/>
+@@ -128,4 +113,20 @@
+         </FrameLayout>
+ 
+     </FrameLayout>
++    <TextView
++        android:id="@+id/ax_value"
++        android:layout_width="wrap_content"
++        android:layout_height="wrap_content"
++        android:maxWidth="150dp"
++        android:gravity="end"
++        android:textAppearance="?android:attr/textAppearanceListItemSecondary"
++        android:textSize="14sp"
++        android:visibility="gone" />
++    <ImageView
++        android:layout_width="wrap_content"
++        android:layout_height="wrap_content"
++        android:layout_marginStart="8dp"
++        android:layout_marginEnd="16dp"
++        android:importantForAccessibility="no"
++        android:src="@drawable/ax_chevron" />
+ </LinearLayout>
+diff --git a/res/layout/search_bar.xml b/res/layout/search_bar.xml
+index 45bb5826a7b..12d1d689890 100644
+--- a/res/layout/search_bar.xml
++++ b/res/layout/search_bar.xml
+@@ -25,11 +25,11 @@
+         android:id="@+id/search_action_bar"
+         android:layout_width="match_parent"
+         android:layout_height="wrap_content"
+-        android:minHeight="72dp"
++        android:minHeight="52dp"
+         android:gravity="center_vertical"
+         android:orientation="horizontal"
+-        android:paddingStart="24dp"
+-        android:paddingEnd="24dp"
++        android:paddingStart="16dp"
++        android:paddingEnd="16dp"
+         android:focusedByDefault="true"
+         android:background="@drawable/search_bar_selected_background">
+ 
+diff --git a/res/layout/settings_homepage_container.xml b/res/layout/settings_homepage_container.xml
+index 2838d98a2f3..8fec8b6c51f 100644
+--- a/res/layout/settings_homepage_container.xml
++++ b/res/layout/settings_homepage_container.xml
+@@ -70,13 +70,23 @@
+             android:id="@+id/app_bar_container"
+             android:layout_width="match_parent"
+             android:layout_height="wrap_content"
+-            android:orientation="horizontal"
++            android:orientation="vertical"
+             android:paddingTop="@dimen/search_bar_container_top_padding"
+             android:paddingBottom="@dimen/settingslib_expressive_space_extrasmall4"
+             android:paddingStart="?android:attr/listPreferredItemPaddingStart"
+             android:paddingEnd="?android:attr/listPreferredItemPaddingEnd"
+             android:background="?android:attr/colorBackground">
+ 
++            <TextView
++                android:id="@+id/ax_home_title"
++                android:layout_width="match_parent"
++                android:layout_height="wrap_content"
++                android:paddingStart="4dp"
++                android:paddingTop="10dp"
++                android:paddingBottom="14dp"
++                android:accessibilityHeading="true"
++                android:text="@string/settings_label"
++                android:textAppearance="@style/AxHomeTitle" />
+             <include layout="@layout/search_bar"/>
+ 
+         </LinearLayout>
+diff --git a/res/layout/settingslib_preference_widget_radiobutton.xml b/res/layout/settingslib_preference_widget_radiobutton.xml
+new file mode 100644
+index 00000000000..a145721805c
+--- /dev/null
++++ b/res/layout/settingslib_preference_widget_radiobutton.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++
++<RadioButton xmlns:android="http://schemas.android.com/apk/res/android"
++    android:id="@android:id/checkbox"
++    android:layout_width="wrap_content"
++    android:layout_height="wrap_content"
++    android:layout_gravity="center"
++    android:button="@drawable/ax_tick"
++    android:minWidth="24dp"
++    android:minHeight="24dp"
++    android:background="@null"
++    android:focusable="false"
++    android:clickable="false" />
+diff --git a/res/values-night/colors.xml b/res/values-night/colors.xml
+index 386a7630151..16df7a286fb 100644
+--- a/res/values-night/colors.xml
++++ b/res/values-night/colors.xml
+@@ -18,16 +18,16 @@
+     xmlns:androidprv="http://schemas.android.com/apk/prv/res/android">
+ 
+     <!-- Dashboard/homepage icon colors -->
+-    <color name="homepage_blue_variant_bg">@color/m3_ref_palette_blue_variant80</color>
+-    <color name="homepage_blue_bg">@color/m3_ref_palette_blue80</color>
+-    <color name="homepage_pink_bg">@color/m3_ref_palette_pink80</color>
+-    <color name="homepage_orange_bg">@color/m3_ref_palette_orange80</color>
+-    <color name="homepage_yellow_bg">@color/m3_ref_palette_yellow80</color>
+-    <color name="homepage_green_bg">@color/m3_ref_palette_green80</color>
+-    <color name="homepage_grey_bg">@color/m3_ref_palette_grey80</color>
+-    <color name="homepage_cyan_bg">@color/m3_ref_palette_cyan80</color>
+-    <color name="homepage_red_bg">@color/m3_ref_palette_red80</color>
+-    <color name="homepage_purple_bg">@color/m3_ref_palette_purple80</color>
++    <color name="homepage_blue_variant_bg">#2F6FDE</color>
++    <color name="homepage_blue_bg">#22875A</color>
++    <color name="homepage_pink_bg">#C23F7C</color>
++    <color name="homepage_orange_bg">#C2621A</color>
++    <color name="homepage_yellow_bg">#22875A</color>
++    <color name="homepage_green_bg">#22875A</color>
++    <color name="homepage_grey_bg">#5B6A73</color>
++    <color name="homepage_cyan_bg">#0A7C93</color>
++    <color name="homepage_red_bg">#C93B3B</color>
++    <color name="homepage_purple_bg">#7652C9</color>
+ 
+     <color name="contextual_card_background">@*android:color/material_grey_900</color>
+     <color name="notification_importance_button_unselected">#5F6368</color>
+diff --git a/res/values-v36/ax_colors.xml b/res/values-v36/ax_colors.xml
+new file mode 100644
+index 00000000000..ac5009e0fe9
+--- /dev/null
++++ b/res/values-v36/ax_colors.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <color name="settingslib_text_color_preference_category_title">@color/settingslib_materialColorOnSurface</color>
++</resources>
+diff --git a/res/values-v36/ax_dimens.xml b/res/values-v36/ax_dimens.xml
+new file mode 100644
+index 00000000000..f05205f61dc
+--- /dev/null
++++ b/res/values-v36/ax_dimens.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- StarkOS v25: One UI style Settings. Overrides the SettingsLib resource of the same name, for this app only. -->
++<resources>
++    <dimen name="settingslib_preference_corner_radius">22dp</dimen>
++</resources>
+diff --git a/res/values-v36/ax_styles.xml b/res/values-v36/ax_styles.xml
+new file mode 100644
+index 00000000000..db41f85699c
+--- /dev/null
++++ b/res/values-v36/ax_styles.xml
+@@ -0,0 +1,52 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- StarkOS v25: One UI style Settings. Overrides the SettingsLib resource of the same name, for this app only. -->
++<resources xmlns:app="http://schemas.android.com/apk/res-auto">
++    <style name="TextAppearance.SettingsLib.PreferenceTitle" parent="@style/TextAppearance.SettingsLib.TitleMedium.Emphasized">
++        <item name="android:textColor">@color/settingslib_text_color_primary</item>
++        <item name="android:lineHeight">21sp</item>
++    </style>
++    <style name="TextAppearance.SettingsLib.PreferenceSummary" parent="@style/TextAppearance.SettingsLib.BodyMedium">
++        <item name="android:textColor">@color/settingslib_text_color_secondary</item>
++        <item name="android:textSize">13sp</item>
++        <item name="android:lineHeight">18sp</item>
++    </style>
++    <style name="TextAppearance.CategoryTitle.SettingsLib" parent="@style/TextAppearance.SettingsLib.TitleMedium.Emphasized">
++        <item name="android:textColor">@color/settingslib_materialColorOnSurface</item>
++        <item name="android:textSize">18sp</item>
++    </style>
++    <style name="AxToolbarTitle" parent="@style/TextAppearance.SettingsLib.HeadlineSmall.Emphasized">
++        <item name="android:textColor">@color/settingslib_materialColorOnSurface</item>
++    </style>
++    <style name="SettingslibSwitchStyle.Expressive" parent="">
++        <item name="android:layout_width">wrap_content</item>
++        <item name="android:layout_height">wrap_content</item>
++        <item name="android:background">@null</item>
++        <item name="android:clickable">false</item>
++        <item name="android:focusable">false</item>
++        <item name="android:thumb">@drawable/ax_switch_thumb</item>
++        <item name="track">@drawable/ax_switch_track</item>
++        <item name="thumbIcon">@null</item>
++        <item name="trackDecoration">@null</item>
++        <item name="thumbTint">@null</item>
++        <item name="trackTint">@null</item>
++        <item name="switchMinWidth">50dp</item>
++    </style>
++    <style name="SettingslibSliderStyle.Expressive" parent="">
++        <item name="trackColorActive">@color/settingslib_expressive_color_slider_track_active</item>
++        <item name="trackColorInactive">@color/ax_track_off</item>
++        <item name="thumbColor">@android:color/white</item>
++        <item name="thumbStrokeColor">@color/settingslib_expressive_color_slider_track_active</item>
++        <item name="tickColorActive">@android:color/transparent</item>
++        <item name="tickColorInactive">@android:color/transparent</item>
++        <item name="haloColor">@color/settingslib_expressive_color_slider_halo</item>
++    </style>
++    <!-- AxCategory: headings in the text colour -->
++    <style name="ExpressivePreferenceCategoryTitleStyle">
++        <item name="android:layout_width">wrap_content</item>
++        <item name="android:layout_height">wrap_content</item>
++        <item name="android:layout_gravity">start</item>
++        <item name="android:textAlignment">viewStart</item>
++        <item name="android:textAppearance">@style/TextAppearance.CategoryTitle.SettingsLib</item>
++        <item name="android:textColor">@color/settingslib_materialColorOnSurface</item>
++    </style>
++</resources>
+diff --git a/res/values/ax_dimens.xml b/res/values/ax_dimens.xml
+new file mode 100644
+index 00000000000..67dac5e9793
+--- /dev/null
++++ b/res/values/ax_dimens.xml
+@@ -0,0 +1,16 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- StarkOS v25: One UI style Settings. Overrides the SettingsLib resource of the same name, for this app only. -->
++<resources>
++    <!-- No gap between the rows of a card -->
++    <dimen name="settingslib_expressive_space_extrasmall1">0dp</dimen>
++    <!-- Thin track, round knob -->
++    <dimen name="settingslib_expressive_slider_track_height">6dp</dimen>
++    <dimen name="settingslib_expressive_slider_track_inside_corner_size">0dp</dimen>
++    <dimen name="settingslib_expressive_slider_track_stop_indicator_size">0dp</dimen>
++    <dimen name="settingslib_expressive_slider_thumb_width">24dp</dimen>
++    <dimen name="settingslib_expressive_slider_thumb_height">24dp</dimen>
++    <dimen name="settingslib_expressive_slider_thumb_elevation">0dp</dimen>
++    <dimen name="settingslib_expressive_slider_thumb_stroke_width">3dp</dimen>
++    <dimen name="settingslib_expressive_slider_thumb_track_gap_size">0dp</dimen>
++    <dimen name="settingslib_expressive_slider_tick_radius">0dp</dimen>
++</resources>
+diff --git a/res/values/ax_strings.xml b/res/values/ax_strings.xml
+new file mode 100644
+index 00000000000..4fef25c4b6b
+--- /dev/null
++++ b/res/values/ax_strings.xml
+@@ -0,0 +1,6 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- StarkOS v25: One UI style Settings. Overrides the SettingsLib resource of the same name, for this app only. -->
++<resources>
++    <string name="ax_personalise_title">Personalise</string>
++    <string name="ax_personalise_summary">Lock screen, home, icons and font</string>
++</resources>
+diff --git a/res/values/colors.xml b/res/values/colors.xml
+index b0131ab45b0..61ba8f80590 100644
+--- a/res/values/colors.xml
++++ b/res/values/colors.xml
+@@ -71,7 +71,7 @@
+     <color name="homepage_display_foreground">@color/homepage_orange_fg</color>
+     <color name="homepage_display_background">@color/homepage_orange_bg</color>
+     <color name="homepage_wallpaper_foreground">@color/homepage_orange_fg</color>
+-    <color name="homepage_wallpaper_background">@color/homepage_orange_bg</color>
++    <color name="homepage_wallpaper_background">@color/homepage_purple_bg</color>
+     <color name="homepage_storage_foreground">@color/homepage_yellow_fg</color>
+     <color name="homepage_storage_background">@color/homepage_yellow_bg</color>
+     <color name="homepage_battery_foreground">@color/homepage_green_fg</color>
+@@ -96,26 +96,26 @@
+     <color name="homepage_support_background">@color/homepage_purple_bg</color>
+     <color name="homepage_generic_icon_background">#1A73E8</color>
+ 
+-    <color name="homepage_blue_variant_fg">@color/m3_ref_palette_blue_variant30</color>
+-    <color name="homepage_blue_variant_bg">@color/m3_ref_palette_blue_variant90</color>
+-    <color name="homepage_blue_fg">@color/m3_ref_palette_blue30</color>
+-    <color name="homepage_blue_bg">@color/m3_ref_palette_blue90</color>
+-    <color name="homepage_pink_fg">@color/m3_ref_palette_pink30</color>
+-    <color name="homepage_pink_bg">@color/m3_ref_palette_pink90</color>
+-    <color name="homepage_orange_fg">@color/m3_ref_palette_orange30</color>
+-    <color name="homepage_orange_bg">@color/m3_ref_palette_orange90</color>
+-    <color name="homepage_yellow_fg">@color/m3_ref_palette_yellow30</color>
+-    <color name="homepage_yellow_bg">@color/m3_ref_palette_yellow90</color>
+-    <color name="homepage_green_fg">@color/m3_ref_palette_green30</color>
+-    <color name="homepage_green_bg">@color/m3_ref_palette_green90</color>
+-    <color name="homepage_grey_fg">@color/m3_ref_palette_grey30</color>
+-    <color name="homepage_grey_bg">@color/m3_ref_palette_grey90</color>
+-    <color name="homepage_cyan_fg">@color/m3_ref_palette_cyan30</color>
+-    <color name="homepage_cyan_bg">@color/m3_ref_palette_cyan90</color>
+-    <color name="homepage_red_fg">@color/m3_ref_palette_red30</color>
+-    <color name="homepage_red_bg">@color/m3_ref_palette_red90</color>
+-    <color name="homepage_purple_fg">@color/m3_ref_palette_purple30</color>
+-    <color name="homepage_purple_bg">@color/m3_ref_palette_purple90</color>
++    <color name="homepage_blue_variant_fg">#FFFFFF</color>
++    <color name="homepage_blue_variant_bg">#2F6FDE</color>
++    <color name="homepage_blue_fg">#FFFFFF</color>
++    <color name="homepage_blue_bg">#22875A</color>
++    <color name="homepage_pink_fg">#FFFFFF</color>
++    <color name="homepage_pink_bg">#C23F7C</color>
++    <color name="homepage_orange_fg">#FFFFFF</color>
++    <color name="homepage_orange_bg">#C2621A</color>
++    <color name="homepage_yellow_fg">#FFFFFF</color>
++    <color name="homepage_yellow_bg">#22875A</color>
++    <color name="homepage_green_fg">#FFFFFF</color>
++    <color name="homepage_green_bg">#22875A</color>
++    <color name="homepage_grey_fg">#FFFFFF</color>
++    <color name="homepage_grey_bg">#5B6A73</color>
++    <color name="homepage_cyan_fg">#FFFFFF</color>
++    <color name="homepage_cyan_bg">#0A7C93</color>
++    <color name="homepage_red_fg">#FFFFFF</color>
++    <color name="homepage_red_bg">#C93B3B</color>
++    <color name="homepage_purple_fg">#FFFFFF</color>
++    <color name="homepage_purple_bg">#7652C9</color>
+ 
+     <color name="contextual_card_dismissal_background">@*android:color/material_grey_100</color>
+     <color name="contextual_card_background">@*android:color/background_device_default_light</color>
+diff --git a/res/values/dimens.xml b/res/values/dimens.xml
+index 43af2a060aa..20c000f6ad9 100644
+--- a/res/values/dimens.xml
++++ b/res/values/dimens.xml
+@@ -82,9 +82,9 @@
+     <dimen name="preference_icon_foreground_image_inset">12dp</dimen>
+ 
+     <!-- Search bar -->
+-    <dimen name="search_bar_text_size">20sp</dimen>
++    <dimen name="search_bar_text_size">16sp</dimen>
+     <dimen name="search_bar_corner_radius">28dp</dimen>
+-    <dimen name="search_bar_title_padding_start">-4dp</dimen>
++    <dimen name="search_bar_title_padding_start">4dp</dimen>
+     <dimen name="search_bar_title_padding_start_regular_two_pane">8dp</dimen>
+     <dimen name="search_bar_container_top_padding">8dp</dimen>
+ 
+diff --git a/res/values/styles.xml b/res/values/styles.xml
+index 546129fe6ac..e344ca233b3 100644
+--- a/res/values/styles.xml
++++ b/res/values/styles.xml
+@@ -589,9 +589,9 @@
+ 
+     <style name="SearchBarStyle_v2">
+         <item name="android:theme">@style/Theme.MaterialComponents.DayNight</item>
+-        <item name="cardCornerRadius">40dp</item>
++        <item name="cardCornerRadius">18dp</item>
+         <item name="cardElevation">0dp</item>
+-        <item name="strokeWidth">1dp</item>
++        <item name="strokeWidth">0dp</item>
+         <item name="strokeColor">@color/settingslib_materialColorOutlineVariant</item>
+     </style>
+ 
+@@ -1253,4 +1253,10 @@
+     <style name="SatelliteLandingPageTheme" parent="Theme.SubSettingsBase">
+         <item name="android:forceDarkAllowed">true</item>
+     </style>
++
++    <style name="AxHomeTitle" parent="@style/TextAppearance.SettingsLib.DisplaySmall.Emphasized">
++        <item name="android:textColor">@color/settingslib_materialColorOnSurface</item>
++        <item name="android:textSize">34sp</item>
++        <item name="android:lineHeight">42sp</item>
++    </style>
+ </resources>
+diff --git a/res/xml/top_level_settings_expressive.xml b/res/xml/top_level_settings_expressive.xml
+index 5eb2d1916fb..4674f6928e3 100644
+--- a/res/xml/top_level_settings_expressive.xml
++++ b/res/xml/top_level_settings_expressive.xml
+@@ -47,50 +47,10 @@
+     <com.android.settingslib.widget.UntitledPreferenceCategory
+         android:order="-120"
+         android:key="top_level_personalize_category">
+-        <com.android.settings.widget.HomepagePreference
+-            android:fragment="com.android.settings.applications.AppDashboardFragment"
+-            android:icon="@drawable/ic_homepage_apps"
+-            android:key="top_level_apps"
+-            android:order="-60"
+-            android:title="@string/apps_dashboard_title"
+-            android:summary="@string/app_and_notification_dashboard_summary"
+-            settings:highlightableMenuKey="@string/menu_key_apps"/>
+ 
+-    	<com.android.settings.widget.HomepagePreference
+-            android:key="top_level_powerhub"
+-            android:title="@string/powerhub_title"
+-            android:summary="@string/powerhub_summary"
+-            android:icon="@drawable/ic_homepage_powerhub"
+-            android:order="-125"
+-            android:fragment="com.power.hub.powerhub"/>
+ 
+-        <com.android.settings.widget.HomepagePreference
+-            android:fragment="com.android.settings.notification.ConfigureNotificationSettings"
+-            android:icon="@drawable/ic_homepage_notification"
+-            android:key="top_level_notifications"
+-            android:order="-50"
+-            android:title="@string/configure_notification_settings"
+-            android:summary="@string/notification_dashboard_summary"
+-            settings:highlightableMenuKey="@string/menu_key_notifications"/>
+ 
+-        <com.android.settings.widget.HomepagePreference
+-            android:fragment="com.android.settings.notification.SoundSettings"
+-            android:icon="@drawable/ic_homepage_sound"
+-            android:key="top_level_sound"
+-            android:order="-40"
+-            android:title="@string/sound_settings"
+-            android:summary="@string/sound_dashboard_summary"
+-            settings:highlightableMenuKey="@string/menu_key_sound" />
+ 
+-        <com.android.settings.widget.RestrictedHomepagePreference
+-            android:fragment="com.android.settings.notification.modes.ZenModesListFragment"
+-            android:icon="@drawable/ic_homepage_modes"
+-            android:key="top_level_priority_modes"
+-            android:order="-35"
+-            android:title="@string/zen_modes_list_title"
+-            settings:useAdminDisabledSummary="true"
+-            settings:highlightableMenuKey="@string/menu_key_priority_modes"
+-            settings:controller="com.android.settings.notification.modes.ZenModesLinkPreferenceController"/>
+ 
+         <com.android.settings.widget.HomepagePreference
+             android:fragment="com.android.settings.communal.CommunalDashboardFragment"
+@@ -102,68 +62,84 @@
+             settings:highlightableMenuKey="@string/menu_key_communal"
+             settings:controller="com.android.settings.communal.CommunalPreferenceController"/>
+ 
++
++        <com.android.settings.widget.RestrictedHomepagePreference
++            android:icon="@drawable/ic_homepage_wallpaper"
++            android:key="top_level_wallpaper"
++            android:order="-90"
++            android:title="@string/ax_personalise_title"
++            android:summary="@string/ax_personalise_summary"
++            settings:highlightableMenuKey="@string/menu_key_wallpaper"
++            settings:controller="com.android.settings.display.TopLevelWallpaperPreferenceController"/>
+         <com.android.settings.widget.HomepagePreference
+             android:fragment="com.android.settings.DisplaySettings"
+             android:icon="@drawable/ic_homepage_display"
+             android:key="top_level_display"
+-            android:order="-20"
++            android:order="-80"
+             android:title="@string/display_settings"
+             android:summary="@string/display_dashboard_summary"
+             settings:highlightableMenuKey="@string/menu_key_display"
+             settings:controller="com.android.settings.display.TopLevelDisplayPreferenceController"/>
+-
++        <com.android.settings.widget.HomepagePreference
++            android:fragment="com.android.settings.notification.SoundSettings"
++            android:icon="@drawable/ic_homepage_sound"
++            android:key="top_level_sound"
++            android:order="-70"
++            android:title="@string/sound_settings"
++            android:summary="@string/sound_dashboard_summary"
++            settings:highlightableMenuKey="@string/menu_key_sound" />
++        <com.android.settings.widget.HomepagePreference
++            android:fragment="com.android.settings.notification.ConfigureNotificationSettings"
++            android:icon="@drawable/ic_homepage_notification"
++            android:key="top_level_notifications"
++            android:order="-60"
++            android:title="@string/configure_notification_settings"
++            android:summary="@string/notification_dashboard_summary"
++            settings:highlightableMenuKey="@string/menu_key_notifications"/>
+         <com.android.settings.widget.RestrictedHomepagePreference
+-            android:icon="@drawable/ic_homepage_wallpaper"
+-            android:key="top_level_wallpaper"
+-            android:order="-10"
+-            android:title="@string/wallpaper_settings_title"
+-            android:summary="@string/wallpaper_dashboard_summary"
+-            settings:highlightableMenuKey="@string/menu_key_wallpaper"
+-            settings:controller="com.android.settings.display.TopLevelWallpaperPreferenceController"/>
++            android:fragment="com.android.settings.notification.modes.ZenModesListFragment"
++            android:icon="@drawable/ic_homepage_modes"
++            android:key="top_level_priority_modes"
++            android:order="-50"
++            android:title="@string/zen_modes_list_title"
++            settings:useAdminDisabledSummary="true"
++            settings:highlightableMenuKey="@string/menu_key_priority_modes"
++            settings:controller="com.android.settings.notification.modes.ZenModesLinkPreferenceController"/>
+     </com.android.settingslib.widget.UntitledPreferenceCategory>
+ 
+     <com.android.settingslib.widget.UntitledPreferenceCategory
+         android:order="-110"
+         android:key="top_level_system_info_category"
+         android:layout="@layout/settingslib_expressive_untitled_preference_category">
+-        <com.android.settings.widget.HomepagePreference
+-            android:fragment="com.android.settings.deviceinfo.StorageDashboardFragment"
+-            android:icon="@drawable/ic_homepage_storage"
+-            android:key="top_level_storage"
+-            android:order="-50"
+-            android:title="@string/storage_settings"
+-            android:summary="@string/summary_placeholder"
+-            settings:highlightableMenuKey="@string/menu_key_storage"
+-            settings:controller="com.android.settings.deviceinfo.TopLevelStoragePreferenceController"/>
++
++
+ 
+         <com.android.settings.widget.HomepagePreference
+             android:fragment="com.android.settings.fuelgauge.batteryusage.PowerUsageSummary"
+             android:icon="@drawable/ic_homepage_battery"
+             android:key="top_level_battery"
+-            android:order="-30"
++            android:order="-50"
+             android:title="@string/power_usage_summary_title"
+             android:summary="@string/summary_placeholder"
+             settings:highlightableMenuKey="@string/menu_key_battery"
+             settings:controller="com.android.settings.fuelgauge.TopLevelBatteryPreferenceController"/>
+-
+-        <com.android.settings.widget.HomepagePreference
+-            android:fragment="com.android.settings.system.SystemDashboardFragment"
+-            android:icon="@drawable/ic_homepage_system_dashboard"
+-            android:key="top_level_system"
+-            android:order="-20"
+-            android:title="@string/header_category_system"
+-            android:summary="@string/system_dashboard_summary"
+-            settings:highlightableMenuKey="@string/menu_key_system"/>
+-
+         <com.android.settings.widget.HomepagePreference
+-            android:fragment="com.android.settings.deviceinfo.aboutphone.MyDeviceInfoFragment"
+-            android:icon="@drawable/ic_homepage_about"
+-            android:key="top_level_about_device"
+-            android:order="-10"
+-            android:title="@string/about_settings"
++            android:fragment="com.android.settings.deviceinfo.StorageDashboardFragment"
++            android:icon="@drawable/ic_homepage_storage"
++            android:key="top_level_storage"
++            android:order="-40"
++            android:title="@string/storage_settings"
+             android:summary="@string/summary_placeholder"
+-            settings:highlightableMenuKey="@string/menu_key_about_device"
+-            settings:controller="com.android.settings.deviceinfo.aboutphone.TopLevelAboutDevicePreferenceController"/>
++            settings:highlightableMenuKey="@string/menu_key_storage"
++            settings:controller="com.android.settings.deviceinfo.TopLevelStoragePreferenceController"/>
++        <com.android.settings.widget.HomepagePreference
++            android:fragment="com.android.settings.applications.AppDashboardFragment"
++            android:icon="@drawable/ic_homepage_apps"
++            android:key="top_level_apps"
++            android:order="-30"
++            android:title="@string/apps_dashboard_title"
++            android:summary="@string/app_and_notification_dashboard_summary"
++            settings:highlightableMenuKey="@string/menu_key_apps"/>
+     </com.android.settingslib.widget.UntitledPreferenceCategory>
+ 
+     <com.android.settingslib.widget.UntitledPreferenceCategory
+@@ -259,15 +235,6 @@
+         android:key="top_level_support_category"
+         android:layout="@layout/settingslib_expressive_untitled_preference_category">
+ 
+-        <com.android.settings.widget.HomepagePreference
+-            android:fragment="com.android.settings.accessibility.AccessibilitySettings"
+-            android:icon="@drawable/ic_homepage_accessibility"
+-            android:key="top_level_accessibility"
+-            android:order="-20"
+-            android:title="@string/accessibility_settings"
+-            android:summary="@string/accessibility_settings_summary"
+-            settings:highlightableMenuKey="@string/menu_key_accessibility"
+-            settings:controller="com.android.settings.accessibility.TopLevelAccessibilityPreferenceController"/>
+ 
+         <com.android.settings.widget.HomepagePreference
+             android:icon="@drawable/ic_homepage_support"
+@@ -277,6 +244,39 @@
+             android:summary="@string/support_summary"
+             settings:highlightableMenuKey="@string/menu_key_support"
+             settings:controller="com.android.settings.support.SupportPreferenceController"/>
++    	<com.android.settings.widget.HomepagePreference
++            android:key="top_level_powerhub"
++            android:title="@string/powerhub_title"
++            android:summary="@string/powerhub_summary"
++            android:icon="@drawable/ic_homepage_powerhub"
++            android:order="-60"
++            android:fragment="com.power.hub.powerhub"/>
++        <com.android.settings.widget.HomepagePreference
++            android:fragment="com.android.settings.accessibility.AccessibilitySettings"
++            android:icon="@drawable/ic_homepage_accessibility"
++            android:key="top_level_accessibility"
++            android:order="-50"
++            android:title="@string/accessibility_settings"
++            android:summary="@string/accessibility_settings_summary"
++            settings:highlightableMenuKey="@string/menu_key_accessibility"
++            settings:controller="com.android.settings.accessibility.TopLevelAccessibilityPreferenceController"/>
++        <com.android.settings.widget.HomepagePreference
++            android:fragment="com.android.settings.system.SystemDashboardFragment"
++            android:icon="@drawable/ic_homepage_system_dashboard"
++            android:key="top_level_system"
++            android:order="-40"
++            android:title="@string/header_category_system"
++            android:summary="@string/system_dashboard_summary"
++            settings:highlightableMenuKey="@string/menu_key_system"/>
++        <com.android.settings.widget.HomepagePreference
++            android:fragment="com.android.settings.deviceinfo.aboutphone.MyDeviceInfoFragment"
++            android:icon="@drawable/ic_homepage_about"
++            android:key="top_level_about_device"
++            android:order="-30"
++            android:title="@string/about_settings"
++            android:summary="@string/summary_placeholder"
++            settings:highlightableMenuKey="@string/menu_key_about_device"
++            settings:controller="com.android.settings.deviceinfo.aboutphone.TopLevelAboutDevicePreferenceController"/>
+     </com.android.settingslib.widget.UntitledPreferenceCategory>
+ </PreferenceScreen>
+ 
+diff --git a/src/com/android/settings/display/TopLevelWallpaperPreferenceController.java b/src/com/android/settings/display/TopLevelWallpaperPreferenceController.java
+index 6f4f37888f1..32928597188 100644
+--- a/src/com/android/settings/display/TopLevelWallpaperPreferenceController.java
++++ b/src/com/android/settings/display/TopLevelWallpaperPreferenceController.java
+@@ -69,8 +69,7 @@ public class TopLevelWallpaperPreferenceController extends BasePreferenceControl
+     }
+ 
+     public String getTitle() {
+-        return mContext.getString(areStylesAvailable()
+-                ? R.string.style_and_wallpaper_settings_title : R.string.wallpaper_settings_title);
++        return mContext.getString(R.string.ax_personalise_title);
+     }
+ 
+     public ComponentName getComponentName() {
+diff --git a/src/com/android/settings/widget/HighlightablePreferenceGroupAdapter.java b/src/com/android/settings/widget/HighlightablePreferenceGroupAdapter.java
+index 71938b31b2d..9914597d1b0 100644
+--- a/src/com/android/settings/widget/HighlightablePreferenceGroupAdapter.java
++++ b/src/com/android/settings/widget/HighlightablePreferenceGroupAdapter.java
+@@ -141,6 +141,22 @@ public class HighlightablePreferenceGroupAdapter extends SettingsPreferenceGroup
+     public void onBindViewHolder(@NonNull PreferenceViewHolder holder, int position) {
+         super.onBindViewHolder(holder, position);
+         updateBackground(holder, position);
++        updateChevron(holder, getItem(position));
++    }
++
++    /** StarkOS: an arrow on rows that open another page and have nothing else at their end. */
++    private static void updateChevron(PreferenceViewHolder holder, Preference preference) {
++        final View chevron = holder.itemView.findViewById(R.id.ax_chevron);
++        if (chevron == null || preference == null) {
++            return;
++        }
++        final android.view.ViewGroup widget =
++                holder.itemView.findViewById(android.R.id.widget_frame);
++        final boolean free = widget == null || widget.getVisibility() == View.GONE
++                || widget.getChildCount() == 0;
++        final boolean opens = preference.getFragment() != null || preference.getIntent() != null;
++        chevron.setVisibility(
++                free && opens && preference.isSelectable() ? View.VISIBLE : View.GONE);
+     }
+ 
+     @VisibleForTesting
+diff --git a/src/com/android/settings/widget/HomepagePreferenceLayoutHelper.java b/src/com/android/settings/widget/HomepagePreferenceLayoutHelper.java
+index b8cd028ebdb..019eaabc990 100644
+--- a/src/com/android/settings/widget/HomepagePreferenceLayoutHelper.java
++++ b/src/com/android/settings/widget/HomepagePreferenceLayoutHelper.java
+@@ -35,6 +35,7 @@ public class HomepagePreferenceLayoutHelper {
+     private View mAlertUnnumbered;
+     private View mAlertNumberedFrame;
+     private TextView mAlertNumberText;
++    private final Preference mPreference;
+     private boolean mIconVisible = true;
+     private int mIconPaddingStart = -1;
+     private int mTextPaddingStart = -1;
+@@ -47,6 +48,7 @@ public class HomepagePreferenceLayoutHelper {
+     }
+ 
+     public HomepagePreferenceLayoutHelper(Preference preference) {
++        mPreference = preference;
+         preference.setLayoutResource(
+                 SettingsThemeHelper.isExpressiveTheme(preference.getContext())
+                         ? R.layout.homepage_preference_expressive
+@@ -115,5 +117,34 @@ public class HomepagePreferenceLayoutHelper {
+         setIconPaddingStart(mIconPaddingStart);
+         setTextPaddingStart(mTextPaddingStart);
+         setAlert(mAlertValue);
++        bindValue(holder);
++    }
++
++    /** StarkOS: battery, storage and the phone's name are values, shown at the end of the row. */
++    private void bindValue(PreferenceViewHolder holder) {
++        final TextView value = (TextView) holder.findViewById(R.id.ax_value);
++        final TextView summary = (TextView) holder.findViewById(android.R.id.summary);
++        final String key = mPreference.getKey();
++        if (value == null || summary == null || key == null) {
++            return;
++        }
++        final CharSequence full = mPreference.getSummary();
++        String text = null;
++        if (full != null && full.length() > 0) {
++            // "81% - 1 hr left" and "37% used - 161 GB free", with a long or a short dash
++            final String[] parts = full.toString().split(" [-\u2013\u2014] ", 2);
++            if ("top_level_battery".equals(key)) {
++                text = parts[0];
++            } else if ("top_level_storage".equals(key)) {
++                text = parts[parts.length - 1];
++            } else if ("top_level_about_device".equals(key)) {
++                text = full.toString();
++            }
++        }
++        value.setText(text);
++        value.setVisibility(text == null ? View.GONE : View.VISIBLE);
++        if (text != null) {
++            summary.setVisibility(View.GONE);
++        }
+     }
+ }
+-- 
+2.43.0
+
