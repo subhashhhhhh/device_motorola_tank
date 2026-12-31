@@ -1,0 +1,101 @@
+From 27e68373e806a499d9bf17a169ab13369f58bc9e Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Thu, 31 Dec 2026 07:49:52 +0000
+Subject: [PATCH] StarkOS v25: Settings: The eSIM switch asks for restart now
+ or later
+
+---
+ res/values/ax_strings.xml                        |  3 +++
+ res/values/strings_ext.xml                       |  8 ++------
+ .../network/GoogleEuiccLpaController.java        | 16 +++++++++-------
+ 3 files changed, 14 insertions(+), 13 deletions(-)
+
+diff --git a/res/values/ax_strings.xml b/res/values/ax_strings.xml
+index f5108796f2b..8975c38b0c6 100644
+--- a/res/values/ax_strings.xml
++++ b/res/values/ax_strings.xml
+@@ -17,4 +17,7 @@
+     <string name="ax_gestures_summary">Double tap, camera twist, no wake-up in a pocket</string>
+     <string name="ax_windows_title">Windows and screenshots</string>
+     <string name="ax_all_apps_sum">With system apps, sorting and filters</string>
++    <string name="ax_restart_now">Restart now</string>
++    <string name="ax_restart_later">Restart later</string>
++    <string name="ax_restart_why">This needs a restart to finish. If you wait, the phone may use a little more battery until then.</string>
+ </resources>
+diff --git a/res/values/strings_ext.xml b/res/values/strings_ext.xml
+index b79f3af53c4..ee8ece501c4 100644
+--- a/res/values/strings_ext.xml
++++ b/res/values/strings_ext.xml
+@@ -27,9 +27,7 @@
+     <string name="screenshot_timestamp_exif_summary">Enables adding a timestamp to screenshot EXIF metadata</string>
+ 
+     <string name="g_euicc_lpa_title">eSIM support</string>
+-    <string name="g_euicc_lpa_enable_dialog_msg">
+-A device restart is required to enable this setting.
+-    </string>
++    <string name="g_euicc_lpa_enable_dialog_msg">Turns on adding and managing eSIMs.</string>
+     <string name="g_euicc_lpa_disable_dialog_title">Warning</string>
+     <string name="g_euicc_lpa_disable_dialog_msg">
+ "Turning off eSIM support will break the following functionality:
+@@ -37,9 +35,7 @@ A device restart is required to enable this setting.
+ • adding new eSIMs
+ • turning existing eSIMs on or off
+ • removing eSIMs, including from the lock screen (e.g. when eSIM is locked with a forgotten PIN)
+-• wiping eSIMs during factory reset
+-
+-Device will be automatically restarted."
++• wiping eSIMs during factory reset"
+     </string>
+     <string name="g_euicc_lpa_restart_button">Restart</string>
+     <string name="g_euicc_lpa_proceed_button">Proceed</string>
+diff --git a/src/com/android/settings/network/GoogleEuiccLpaController.java b/src/com/android/settings/network/GoogleEuiccLpaController.java
+index d697c3b97f1..2bbe2755514 100644
+--- a/src/com/android/settings/network/GoogleEuiccLpaController.java
++++ b/src/com/android/settings/network/GoogleEuiccLpaController.java
+@@ -51,7 +51,7 @@ public class GoogleEuiccLpaController extends AbstractTogglePrefController {
+         return ExtSettingControllerHelper.getGlobalSettingAvailability(mContext);
+     }
+     
+-    private void setEnabled(boolean isEnabled) {
++    private void setEnabled(boolean isEnabled, boolean restartNow) {
+         String pkg = PKG_NAME;
+ 
+         if (isEnabled) {
+@@ -81,7 +81,10 @@ public class GoogleEuiccLpaController extends AbstractTogglePrefController {
+         // - EuiccGoogle performs initialization in response to "(locked) boot completed" broadcasts
+         // - also, if current boot count is 1 (i.e. if this is the first boot), EuiccGoogle expects to
+         // be interacted with by Google's SetupWizard. Boot count will be at least 2 after reboot.
+-        powerManager.reboot(null);
++        // StarkOS: the user picks when
++        if (restartNow) {
++            powerManager.reboot(null);
++        }
+     }
+ 
+     @Override
+@@ -89,18 +92,17 @@ public class GoogleEuiccLpaController extends AbstractTogglePrefController {
+         var b = new AlertDialog.Builder(mContext);
+ 
+         int msg;
+-        int btnText;
+         if (isChecked) {
+             msg = R.string.g_euicc_lpa_enable_dialog_msg;
+-            btnText = R.string.g_euicc_lpa_restart_button;
+         } else {
+             b.setTitle(R.string.g_euicc_lpa_disable_dialog_title);
+             msg = R.string.g_euicc_lpa_disable_dialog_msg;
+-            btnText = R.string.g_euicc_lpa_proceed_button;
+         }
+ 
+-        b.setMessage(msg);
+-        b.setPositiveButton(btnText, (d, btn) -> setEnabled(isChecked));
++        b.setMessage(mContext.getText(msg) + "\n\n" + mContext.getText(R.string.ax_restart_why));
++        b.setPositiveButton(R.string.ax_restart_now, (d, btn) -> setEnabled(isChecked, true));
++        b.setNegativeButton(R.string.ax_restart_later, (d, btn) -> setEnabled(isChecked, false));
++        b.setNeutralButton(android.R.string.cancel, null);
+         b.show();
+ 
+         return false;
+-- 
+2.43.0
+
