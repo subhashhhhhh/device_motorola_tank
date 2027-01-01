@@ -1,0 +1,90 @@
+From 11cd2ee1cbaa12c262741377dbe6935330f8f190 Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Fri, 1 Jan 2027 11:01:27 +0000
+Subject: [PATCH] StarkOS v27: lock screen, app icons instead of cards over the
+ big clock
+
+---
+ .../LockscreenShadeTransitionController.kt       | 14 ++++++++++++--
+ .../SharedNotificationContainerViewModel.kt      | 16 +++++++++++++---
+ 2 files changed, 25 insertions(+), 5 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/LockscreenShadeTransitionController.kt b/packages/SystemUI/src/com/android/systemui/statusbar/LockscreenShadeTransitionController.kt
+index 5127c3773377..1528afcf524d 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/LockscreenShadeTransitionController.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/LockscreenShadeTransitionController.kt
+@@ -331,7 +331,15 @@ constructor(
+     }
+ 
+     internal fun onDraggedDownWhenForbiddenSwipeDownQS(startingChild: View?) {
+-        if ((startingChild is NotificationShelf) || (startingChild is ExpandableNotificationRow)) {
++        // StarkOS: a null child is a long drag anywhere, see the touch helper below
++        val forIcons =
++            startingChild == null &&
++                com.android.systemui.shared.clocks.LockRoom.iconsInsteadOfCards.value
++        if (
++            forIcons ||
++                (startingChild is NotificationShelf) ||
++                (startingChild is ExpandableNotificationRow)
++        ) {
+             statusBarStateController.setLeaveOpenOnKeyguardHide(true)
+             activityStarter.dismissKeyguardThenExecute(
+                 { false }, null, /* afterKeyguardGone= */ false,
+@@ -939,7 +947,9 @@ class DragDownHelper(
+             MotionEvent.ACTION_UP ->
+                 if (forbiddenSwipeDownQSController.getForbiddenSwipeDownQS()
+                     && !falsingManager.isUnlockingDisabled) {
+-                    dragDownCallback.onDraggedDownWhenForbiddenSwipeDownQS(startingChild)
++                    if (startingChild != null || y - initialTouchY > minDragDistance) {
++                        dragDownCallback.onDraggedDownWhenForbiddenSwipeDownQS(startingChild)
++                    }
+                     if (startingChild != null) {
+                         startingChild = null
+                     }
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewmodel/SharedNotificationContainerViewModel.kt b/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewmodel/SharedNotificationContainerViewModel.kt
+index d72a4b83d7bd..db82268378c4 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewmodel/SharedNotificationContainerViewModel.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/notification/stack/ui/viewmodel/SharedNotificationContainerViewModel.kt
+@@ -571,9 +571,13 @@ constructor(
+                         shadeInteractor.qsExpansion,
+                     )
+                     .onStart { emit(Triple(0f, false, 0f)) },
+-            ) { onLockscreen, bounds, paddingTop, (top, isInTransitionToAnyState, qsExpansion) ->
++                com.android.systemui.shared.clocks.LockRoom.cardsTop,
++            ) { onLockscreen, bounds, paddingTop, (top, isInTransitionToAnyState, qsExpansion), cardsTop ->
+                 if (onLockscreen) {
+-                    bounds.copy(top = bounds.top - paddingTop)
++                    // StarkOS: never on top of the big clock. Android starts them below its own date, which can be
++                    // beside the clock (weather, modern style).
++                    val start = maxOf(bounds.top - paddingTop, minOf(cardsTop.toFloat(), bounds.bottom))
++                    bounds.copy(top = start)
+                 } else {
+                     // When QS expansion > 0, it should directly set the top padding so do not
+                     // animate it
+@@ -1054,16 +1058,22 @@ constructor(
+                 availableHeight,
+                 interactor.useExtraShelfSpace,
+                 interactor.notificationStackChanged,
++                // StarkOS: the big clock's app icons stand for the cards
++                com.android.systemui.shared.clocks.LockRoom.iconsInsteadOfCards,
+             ) { flows ->
+                 val showLimitedNotifications = flows[0] as Boolean
+                 val showUnlimitedNotifications = flows[1] as Boolean
+                 val isUserInteracting = flows[2] as Boolean
+                 val availableHeight = flows[3] as Float
+                 val useExtraShelfSpace = flows[4] as Boolean
++                val iconsInsteadOfCards = flows[6] as Boolean
+ 
+                 if (!isUserInteracting) {
+                     if (showLimitedNotifications) {
+-                        emit(calculateSpace(availableHeight, useExtraShelfSpace))
++                        emit(
++                            if (iconsInsteadOfCards) 0
++                            else calculateSpace(availableHeight, useExtraShelfSpace)
++                        )
+                     } else if (showUnlimitedNotifications) {
+                         // -1 means no limit
+                         emit(-1)
+-- 
+2.43.0
+
