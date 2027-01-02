@@ -119,6 +119,10 @@ PRODUCT_PACKAGES += \
     AxWallpaperEffects \
     StarkBuds
 
+# v27: the internet part of the home screen's search and feed. The launcher itself has no internet access.
+PRODUCT_PACKAGES += \
+    StarkFind
+
 # v25: 40 fingerprint icons and 36 animations, chosen in Personalise (VoltageOS leaves them out by default)
 PRODUCT_PACKAGES += \
     UdfpsIcons \
