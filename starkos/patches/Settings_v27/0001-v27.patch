@@ -1,0 +1,29 @@
+From f2e9868ee9a8fd57d8d0886769028a960dc0a65f Mon Sep 17 00:00:00 2001
+From: StarkOS <build@starkos>
+Date: Sat, 2 Jan 2027 06:32:04 +0000
+Subject: [PATCH] StarkOS v27: Settings: the search of the home screen may open
+ results
+
+---
+ src/com/android/settings/search/SearchFeatureProviderImpl.kt | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/src/com/android/settings/search/SearchFeatureProviderImpl.kt b/src/com/android/settings/search/SearchFeatureProviderImpl.kt
+index a0c4fea8a0b..5406983f97f 100644
+--- a/src/com/android/settings/search/SearchFeatureProviderImpl.kt
++++ b/src/com/android/settings/search/SearchFeatureProviderImpl.kt
+@@ -58,8 +58,10 @@ open class SearchFeatureProviderImpl : SearchFeatureProvider {
+             .setPackage(getSettingsIntelligencePkgName(context))
+             .putExtra(Intent.EXTRA_REFERRER, buildReferrer(context, pageId))
+ 
++    /** StarkOS: the search of the home screen, only the one that came with the system. */
+     protected open fun isSignatureAllowlisted(context: Context, callerPackage: String): Boolean =
+-        false
++        callerPackage == "com.android.launcher3" &&
++            runCatching { context.packageManager.getApplicationInfo(callerPackage, 0).isSystemApp }.getOrDefault(false)
+ 
+     companion object {
+         private fun buildReferrer(context: Context, pageId: Int): Uri =
+-- 
+2.43.0
+
