@@ -1,11 +1,11 @@
-From 7bbaa600045d3bfeacb94fa9b5dc2dd0da1c22d4 Mon Sep 17 00:00:00 2001
+From 4b55d0c0aaf597ded8b596b6a431721595d3914c Mon Sep 17 00:00:00 2001
 From: StarkOS <build@starkos>
 Date: Sat, 2 Jan 2027 06:32:04 +0000
 Subject: [PATCH] StarkOS v27: Launcher3: new drawer, home folders, search,
  feed
 
 ---
- AndroidManifest-common.xml                    |   3 +
+ AndroidManifest-common.xml                    |   5 +
  ...pp_whitelist_com.android.launcher3-ext.xml |   1 +
  .../uioverrides/QuickstepLauncher.java        |   5 +-
  .../uioverrides/states/AllAppsState.java      |  17 +-
@@ -86,7 +86,7 @@ Subject: [PATCH] StarkOS v27: Launcher3: new drawer, home folders, search,
  .../pageindicators/PageIndicatorDots.java     |   8 +
  .../launcher3/popup/PopupDataSource.kt        |  23 +-
  .../launcher3/touch/ItemClickHandler.java     |   9 +
- 81 files changed, 8528 insertions(+), 184 deletions(-)
+ 81 files changed, 8530 insertions(+), 184 deletions(-)
  create mode 100644 res/drawable/ic_drawer_customise.xml
  create mode 100644 res/drawable/ic_drawer_go.xml
  create mode 100644 res/drawable/ic_drawer_home.xml
@@ -138,15 +138,17 @@ Subject: [PATCH] StarkOS v27: Launcher3: new drawer, home folders, search,
  create mode 100644 src/com/android/launcher3/folder/LargeFolder.kt
 
 diff --git a/AndroidManifest-common.xml b/AndroidManifest-common.xml
-index e3174b2..966bec6 100644
+index e3174b2..4e2a900 100644
 --- a/AndroidManifest-common.xml
 +++ b/AndroidManifest-common.xml
-@@ -57,6 +57,9 @@
+@@ -57,6 +57,11 @@
      <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
      <uses-permission android:name="android.permission.MEDIA_CONTENT_CONTROL" />
      <uses-permission android:name="android.permission.READ_CALENDAR" />
 +    <!-- StarkOS: the search finds contacts and settings -->
 +    <uses-permission android:name="android.permission.READ_CONTACTS" />
++    <!-- The merger adds this one to contacts by itself. Nobody needs it here. -->
++    <uses-permission android:name="android.permission.READ_CALL_LOG" tools:node="remove" />
 +    <uses-permission android:name="android.permission.READ_SEARCH_INDEXABLES" />
      <uses-permission android:name="org.omnirom.omnijaws.READ_WEATHER" />
      <uses-permission android:name="android.permission.GET_INTENT_SENDER_INTENT" />
